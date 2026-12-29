@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>GeoNota — Cámara GPS & GEO_UBI</title>
+
+<!-- Metadatos PWA para iOS (iPhone / iPad) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GeoNota">
+<meta name="theme-color" content="#0B111C">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
+<link rel="manifest" href="./manifest.webmanifest">
+
+<!-- JSZip para generar archivos .KMZ 100% offline en iOS -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<!-- Configuración de Google Drive (cambia aquí tu URL /exec si cambias de Script) -->
+<script src="./drive-config.js"></script>
+<!-- Motor offline IndexedDB + Kalman GPS + UTM + Watermark + Drive -->
+<script src="./ios-engine.js"></script>
+
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #05070A;
+    color: #ffffff;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+    user-select: none;
+  }
+
+  /* VISTA CÁMARA FULLSCREEN */
+  .cam-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #05070A;
+  }
+  #camVideo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #05070A;
+    transform-origin: center center;
+  }
+  .cam-scrim-top {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 105px;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.65), transparent);
+    pointer-events: none;
+  }
+  .cam-scrim-bottom {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 290px;
+    background: linear-gradient(to top, rgba(0,0,0,0.78), transparent);
+    pointer-events: none;
+  }
+  .cam-fallback-banner {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    background: radial-gradient(circle at center, #132035, #05070A);
+    gap: 12px;
+    z-index: 2;
+  }
+  .cam-fallback-banner.show { display: flex; }
+
+  /* CONTENEDOR UI SOBRE CÁMARA (VERTICAL POR DEFECTO) */
+  .cam-ui {
+    position: relative;
+    z-index: 5;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .cam-main-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* BARRA SUPERIOR ULTRA-LIMPIA */
+  .top-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pill-btn {
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(11, 17, 28, 0.78);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #ffffff;
+    border-radius: 20px;
+    padding: 7px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .pill-btn.blue { background: rgba(37, 99, 235, 0.92); border-color: #60a5fa; }
+  .pill-btn.amber { background: rgba(217, 119, 6, 0.92); border-color: #fde68a; }
+  .pill-btn.green { background: rgba(15, 138, 95, 0.92); border-color: #34d399; }
+  .circle-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.25);
+    background: rgba(11, 17, 28, 0.78);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #ffffff;
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .top-spacer { flex: 1; }
+  .gps-chip {
+    background: rgba(11, 17, 28, 0.74);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 16px;
+    padding: 5px 9px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #F5B301;
+    white-space: nowrap;
+  }
+  .gps-chip.ok { color: #4ADE80; }
+
+  /* MENÚ DESGLOSABLE SUPERIOR DERECHO */
+  .cam-menu {
+    align-self: flex-end;
+    margin-top: 6px;
+    width: 210px;
+    background: rgba(11, 17, 28, 0.92);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 14px;
+    padding: 8px;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+  }
+  .cam-menu.open { display: flex; }
+  .menu-opt {
+    width: 100%;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.08);
+    color: #f8fafc;
+    border-radius: 10px;
+    padding: 9px 11px;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .menu-opt.on {
+    background: rgba(245, 179, 1, 0.28);
+    border-color: #F5B301;
+    color: #FDE68A;
+  }
+
+  .flex-grow { flex: 1; }
+
+  /* CHIPS DE NOTAS RÁPIDAS + ZOOM */
+  .quick-chips-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    padding-bottom: 5px;
+    scrollbar-width: none;
+  }
+  .quick-chips-row::-webkit-scrollbar { display: none; }
+  .note-chip {
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(11, 17, 28, 0.56);
+    color: #e2e8f0;
+    border-radius: 14px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .note-chip:active { background: rgba(245, 179, 1, 0.35); border-color: #F5B301; }
+
+  /* TARJETA HUD TRANSLÚCIDA EDITABLE */
+  .hud-glass {
+    display: flex;
+    background: rgba(8, 13, 22, 0.34);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 12px;
+    padding: 7px 10px;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .hud-bar {
+    width: 3.5px;
+    border-radius: 3px;
+    background: #F5B301;
+    flex-shrink: 0;
+  }
+  .hud-lines {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5px;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.92);
+  }
+  .hud-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .hud-title { color: #F5B301; font-size: 11.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hud-utm { color: #ffffff; font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; font-weight: 700; }
+  .hud-wgs { color: #e2e8f0; font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; }
+  .hud-sens { color: #f1f5f9; font-size: 10.5px; }
+  .hud-addr { color: #cbd5e1; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* CAMPOS RÁPIDOS PROYECTO / NOTA */
+  .inputs-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 7px;
+  }
+  .glass-input {
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(11, 17, 28, 0.58);
+    color: #ffffff;
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .glass-input::placeholder { color: #94a3b8; }
+  .glass-input.proj { width: 36%; }
+  .glass-input.note { flex: 1; }
+
+  /* DOCK INFERIOR DE CÁMARA */
+  .cam-dock {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+    padding-bottom: 2px;
+  }
+  .dock-side {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 96px;
+  }
+  .dock-side.right { justify-content: flex-end; }
+  .thumb-btn {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.75);
+    background: rgba(15,23,42,0.85);
+    overflow: hidden;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+  .thumb-btn img { width: 100%; height: 100%; object-fit: cover; display: none; }
+  .pending-badge {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    background: #d97706;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    border-radius: 10px;
+    padding: 1px 6px;
+    display: none;
+    border: 1.5px solid #05070A;
+  }
+  .shutter-btn {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    border: 4px solid #ffffff;
+    background: rgba(255,255,255,0.22);
+    padding: 5px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.1s;
+  }
+  .shutter-btn::after {
+    content: '';
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: #ffffff;
+  }
+  .shutter-btn:active { transform: scale(0.9); }
+  .shutter-btn:disabled { opacity: 0.45; }
+
+  .hd-native-btn {
+    border: 1px solid #34d399;
+    background: rgba(15, 138, 95, 0.85);
+    color: #ffffff;
+    border-radius: 16px;
+    padding: 6px 9px;
+    font-size: 10.5px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  /* VISTA HORIZONTAL (LANDSCAPE) AUTOMÁTICA PARA iPHONE */
+  @media (orientation: landscape) {
+    .cam-ui { flex-direction: row; gap: 10px; }
+    .cam-dock {
+      flex-direction: column-reverse;
+      justify-content: space-between;
+      width: 82px;
+      margin-top: 0;
+      padding: 6px 0;
+    }
+    .dock-side { min-width: auto; flex-direction: column; gap: 6px; }
+    .hud-glass { max-width: 74%; padding: 5px 8px; }
+    .inputs-row { max-width: 74%; margin-top: 5px; }
+    .glass-input { padding: 6px 8px; font-size: 11.5px; }
+    .shutter-btn { width: 64px; height: 64px; }
+  }
+
+  /* PANTALLA EMBEBIDA GEO_UBI (MISMA APP SIN ABRIR OTRA PESTAÑA EN iOS) */
+  .geoubi-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: #0f172a;
+    display: none;
+    flex-direction: column;
+  }
+  .geoubi-overlay.open { display: flex; }
+  .geoubi-back-pill {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    left: 10px;
+    z-index: 45;
+    border: 1px solid #34d399;
+    background: #0f8a5f;
+    color: #fff;
+    border-radius: 20px;
+    padding: 7px 12px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.4);
+  }
+  .geoubi-overlay iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+  }
+
+  /* TOAST DE NOTIFICACIÓN */
+  .toast-pill {
+    position: fixed;
+    top: max(58px, calc(env(safe-area-inset-top) + 48px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 90;
+    background: rgba(15, 23, 42, 0.94);
+    color: #f8fafc;
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 20px;
+    padding: 8px 15px;
+    font-size: 12.5px;
+    font-weight: 700;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    display: none;
+    max-width: calc(100vw - 24px);
+    text-align: center;
+  }
+  .toast-pill.show { display: block; }
+
+  /* MODALES NATIVOS <dialog closedby="any"> (Modern Web Guidance) */
+  dialog:modal { overscroll-behavior: contain; }
+  dialog::backdrop {
+    background: rgba(2, 6, 23, 0.76);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  dialog.ios-sheet {
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 18px;
+    padding: 0;
+    width: min(520px, calc(100vw - 20px));
+    max-height: calc(100vh - 36px);
+    background: #0F172A;
+    color: #F8FAFC;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    overflow: hidden;
+  }
+  dialog.ios-sheet[open] { display: flex; flex-direction: column; }
+  .sheet-head {
+    padding: 13px 16px;
+    background: #162236;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .sheet-head h1 { margin: 0; font-size: 15px; font-weight: 800; }
+  .sheet-body {
+    padding: 14px;
+    overflow-y: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sheet-foot {
+    padding: 11px 14px;
+    background: #162236;
+    border-top: 1px solid rgba(255,255,255,0.1);
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+  .field-lbl { font-size: 11.5px; color: #94a3b8; font-weight: 700; display: block; margin-bottom: 4px; }
+  .dark-input {
+    width: 100%;
+    border: 1px solid #334155;
+    background: #0B111C;
+    color: #ffffff;
+    border-radius: 10px;
+    padding: 10px 11px;
+    font-size: 13px;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 2px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    font-size: 13px;
+  }
+  .switch-row input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    accent-color: #2563eb;
+  }
+
+  /* TARJETAS DE GALERÍA (LIMPIAS, SIN DUPLICAR COORDENADAS NI TEXTO 5TB) */
+  .gal-card {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    background: #162236;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 13px;
+    padding: 9px;
+    cursor: pointer;
+  }
+  .gal-thumb {
+    width: 82px;
+    height: 82px;
+    border-radius: 9px;
+    object-fit: cover;
+    background: #05070A;
+    flex-shrink: 0;
+  }
+  .gal-info { flex: 1; min-width: 0; }
+  .gal-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .gal-proj { color: #F5B301; font-size: 12px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gal-badge { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 10px; white-space: nowrap; }
+  .gal-badge.synced { background: #0f8a5f; color: #fff; }
+  .gal-badge.pending { background: #334155; color: #fde68a; }
+  .gal-badge.error { background: #b45309; color: #fff; }
+  .gal-note { font-size: 13.5px; font-weight: 700; color: #fff; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gal-date { font-size: 11px; color: #94a3b8; margin-top: 3px; }
+
+  .detail-img-stage {
+    background: #020408;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-height: 62vh;
+    overflow: auto;
+  }
+  .detail-img-stage img {
+    max-width: 100%;
+    max-height: 60vh;
+    object-fit: contain;
+    border-radius: 8px;
+  }
+</style>
+</head>
+<body>
+
+<div class="cam-root">
+  <video id="camVideo" autoplay playsinline muted></video>
+  <div class="cam-scrim-top"></div>
+  <div class="cam-scrim-bottom"></div>
+
+  <!-- Fallback cuando Safari pide permiso o no hay cámara activa -->
+  <div class="cam-fallback-banner" id="camFallback">
+    <div style="font-size:40px">📷</div>
+    <div style="font-size:15px;font-weight:800" id="camFallbackMsg">Activa la cámara para empezar</div>
+    <div style="font-size:12.5px;color:#94a3b8;max-width:300px">Puedes activar la vista en vivo o usar la cámara HD nativa de tu iPhone (12/48 MP).</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+      <button type="button" class="pill-btn blue" onclick="window.GeoNotaApp.startCamera()">▶ Activar vista en vivo</button>
+      <button type="button" class="pill-btn green" onclick="document.getElementById('nativeCameraInput').click()">📸 Cámara HD Nativa</button>
+    </div>
+  </div>
+
+  <!-- Input oculto para Cámara Nativa HD de iPhone (12 MP / 48 MP) -->
+  <input type="file" id="nativeCameraInput" accept="image/*" capture="environment" style="display:none">
+
+  <div class="cam-ui">
+    <div class="cam-main-col">
+      <!-- BARRA SUPERIOR -->
+      <div class="top-bar">
+        <button type="button" class="pill-btn blue" onclick="window.GeoNotaApp.openGeoUbi()">🗺 GEO_UBI</button>
+        <span class="gps-chip" id="tvTopGps">📡 GPS...</span>
+        <button type="button" class="pill-btn amber" id="btnIosCompass" style="display:none;padding:5px 9px;font-size:11px" onclick="window.GeoNotaApp.requestIosCompass()">🧭 Brújula</button>
+        <div class="top-spacer"></div>
+        <button type="button" class="circle-btn" id="btnCamMenu" onclick="window.GeoNotaApp.toggleMenu()" aria-label="Menú">☰</button>
+      </div>
+
+      <!-- MENÚ DESGLOSABLE -->
+      <div class="cam-menu" id="camMenuPanel">
+        <button type="button" class="menu-opt" id="btnKmzOpt" onclick="window.GeoNotaApp.toggleKmz()"><span>🌍 KMZ: NO</span></button>
+        <button type="button" class="menu-opt" id="btnQualityOpt" onclick="window.GeoNotaApp.toggleQuality()"><span>✨ Calidad: HD</span></button>
+        <button type="button" class="menu-opt" onclick="window.GeoNotaApp.openHudFields()"><span>👁 Datos visibles</span></button>
+        <button type="button" class="menu-opt" onclick="window.GeoNotaApp.openSettings()"><span>⚙ Ajustes / Drive</span></button>
+        <div id="tvMenuDriveState" style="text-align:center;font-size:10.5px;font-weight:800;color:#4ADE80;padding-top:2px">☁ Drive</div>
+      </div>
+
+      <div class="flex-grow"></div>
+
+      <!-- CHIPS DE NOTAS RÁPIDAS -->
+      <div class="quick-chips-row">
+        <button type="button" class="note-chip" onclick="window.GeoNotaApp.setQuickNote('Bocatoma')">💧 Bocatoma</button>
+        <button type="button" class="note-chip" onclick="window.GeoNotaApp.setQuickNote('Compuerta')">🚧 Compuerta</button>
+        <button type="button" class="note-chip" onclick="window.GeoNotaApp.setQuickNote('Limpieza de canal')">🧹 Limpieza</button>
+        <button type="button" class="note-chip" onclick="window.GeoNotaApp.setQuickNote('Incidencia / Falla')">⚠️ Incidencia</button>
+        <button type="button" class="note-chip" onclick="window.GeoNotaApp.setQuickNote('Aforo / Caudal')">📏 Aforo</button>
+        <button type="button" class="note-chip" onclick="window.GeoNotaApp.setQuickNote('Inspección')">🔍 Inspección</button>
+      </div>
+
+      <!-- HUD TRANSLÚCIDO EDITABLE AL TOCAR -->
+      <div class="hud-glass" onclick="window.GeoNotaApp.openHudFields()" title="Toca para elegir qué datos mostrar">
+        <div class="hud-bar"></div>
+        <div class="hud-lines">
+          <div class="hud-head-row">
+            <span class="hud-title" id="tvHudHeader">JUSHMRCB  |  --/--/---- --:--:--</span>
+            <span style="font-size:12px;color:#FDE68A">👁</span>
+          </div>
+          <div class="hud-utm" id="tvHudUtm">UTM: Esperando GPS...</div>
+          <div class="hud-wgs" id="tvHudWgs">WGS84: Buscando satélites...</div>
+          <div class="hud-sens" id="tvHudSens">Alt: N/D  ·  Brújula: N/D</div>
+          <div class="hud-addr" id="tvHudAddr">Dir: Obteniendo dirección...</div>
+        </div>
+      </div>
+
+      <!-- PROYECTO Y NOTA -->
+      <div class="inputs-row">
+        <input type="text" id="etProject" class="glass-input proj" placeholder="Proyecto">
+        <input type="text" id="etNote" class="glass-input note" placeholder="Nota para estampar...">
+      </div>
+    </div>
+
+    <!-- DOCK DE CÁMARA (ABAJO EN VERTICAL, DERECHA EN HORIZONTAL) -->
+    <div class="cam-dock">
+      <div class="dock-side">
+        <button type="button" class="thumb-btn" onclick="window.GeoNotaApp.openGallery()" aria-label="Galería">
+          <img id="ivLastThumb" alt="Última foto">
+          <span id="tvThumbFallback" style="font-size:19px">🖼</span>
+          <span class="pending-badge" id="tvPendingBadge">0</span>
+        </button>
+      </div>
+
+      <button type="button" class="shutter-btn" id="btnShutter" onclick="window.GeoNotaApp.captureFromVideo()" aria-label="Tomar foto"></button>
+
+      <div class="dock-side right">
+        <button type="button" class="hd-native-btn" onclick="document.getElementById('nativeCameraInput').click()" title="Usar cámara nativa HD del iPhone (12/48 MP)">📸 HD</button>
+        <button type="button" class="circle-btn" onclick="window.GeoNotaApp.flipCamera()" aria-label="Cambiar cámara">↻</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- VISOR GEO_UBI EMBEBIDO FULLSCREEN (CERO PESTAÑAS NUEVAS EN iOS) -->
+<div class="geoubi-overlay" id="geoubiOverlay">
+  <button type="button" class="geoubi-back-pill" onclick="window.GeoNotaApp.closeGeoUbi()">📷 Cámara</button>
+  <iframe id="geoubiFrame" title="GEO_UBI JUSHMRCB" allow="geolocation"></iframe>
+</div>
+
+<div class="toast-pill" id="toastPill"></div>
+
+<!-- MODAL: DATOS VISIBLES EN CÁMARA Y FOTO -->
+<dialog id="hudFieldsDialog" class="ios-sheet" closedby="any" aria-labelledby="hudFieldsTitle">
+  <div class="sheet-head">
+    <h1 id="hudFieldsTitle">👁 Datos visibles en cámara y foto</h1>
+    <button type="button" class="circle-btn" style="width:30px;height:30px;font-size:13px" onclick="document.getElementById('hudFieldsDialog').close()">✕</button>
+  </div>
+  <div class="sheet-body">
+    <label class="switch-row"><span>Coordenadas UTM (3 decimales)</span><input type="checkbox" id="chkShowUtm"></label>
+    <label class="switch-row"><span>Coordenadas WGS84 (Lat / Lon)</span><input type="checkbox" id="chkShowWgs"></label>
+    <label class="switch-row"><span>Altitud (m s.n.m.)</span><input type="checkbox" id="chkShowAlt"></label>
+    <label class="switch-row"><span>Brújula (Azimut y cardinal)</span><input type="checkbox" id="chkShowComp"></label>
+    <label class="switch-row"><span>Dirección automática</span><input type="checkbox" id="chkShowAddr"></label>
+    <label class="switch-row"><span>Nombre del técnico (en foto)</span><input type="checkbox" id="chkShowAuth"></label>
+    <label class="switch-row"><span>Logotipo en esquina superior</span><input type="checkbox" id="chkShowLogo"></label>
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="pill-btn blue" onclick="document.getElementById('hudFieldsDialog').close()">Listo</button>
+  </div>
+</dialog>
+
+<!-- MODAL: GALERÍA LOCAL + COLA OFFLINE DRIVE -->
+<dialog id="galleryDialog" class="ios-sheet" closedby="any" aria-labelledby="galleryTitle">
+  <div class="sheet-head">
+    <div>
+      <h1 id="galleryTitle">Galería (0)</h1>
+      <div id="gallerySub" style="font-size:11px;color:#94a3b8">Sincronizadas con Drive</div>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center">
+      <button type="button" class="pill-btn green" id="btnSyncAll" onclick="window.GeoNotaApp.syncAllPending()">☁ Subir</button>
+      <button type="button" class="circle-btn" style="width:30px;height:30px;font-size:13px" onclick="document.getElementById('galleryDialog').close()">✕</button>
+    </div>
+  </div>
+  <div class="sheet-body" id="galleryListBody"></div>
+</dialog>
+
+<!-- MODAL: VISTA PREVIA DE FOTO (LIMPIA, SIN DUPLICAR COORDENADAS) -->
+<dialog id="detailDialog" class="ios-sheet" closedby="any" aria-labelledby="detailTitle">
+  <div class="sheet-head">
+    <h1 id="detailTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Vista previa</h1>
+    <button type="button" class="circle-btn" style="width:30px;height:30px;font-size:13px" onclick="document.getElementById('detailDialog').close()">✕</button>
+  </div>
+  <div class="sheet-body">
+    <div class="detail-img-stage"><img id="ivDetailImg" alt="Foto GeoNota"></div>
+    <div id="tvDetailCaption" style="font-size:11.5px;color:#94a3b8"></div>
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="pill-btn amber" onclick="window.GeoNotaApp.exportDetailKmz()">🌍 KMZ</button>
+    <button type="button" class="pill-btn blue" onclick="window.GeoNotaApp.shareDetailPhoto()">📤 Guardar / Compartir</button>
+    <button type="button" class="pill-btn green" id="btnDetailDrive" onclick="window.GeoNotaApp.handleDetailDrive()">☁ Drive</button>
+    <button type="button" class="pill-btn" style="color:#fca5a5" onclick="window.GeoNotaApp.deleteDetailPhoto()">🗑</button>
+  </div>
+</dialog>
+
+<!-- MODAL: AJUSTES + GOOGLE DRIVE + ENLACE EQUIPO + LOGO -->
+<dialog id="settingsDialog" class="ios-sheet" closedby="any" aria-labelledby="settingsTitle">
+  <div class="sheet-head">
+    <h1 id="settingsTitle">⚙ Ajustes de GeoNota iOS</h1>
+    <button type="button" class="circle-btn" style="width:30px;height:30px;font-size:13px" onclick="document.getElementById('settingsDialog').close()">✕</button>
+  </div>
+  <div class="sheet-body">
+    <div>
+      <label class="field-lbl" for="setScriptUrl">URL de Google Apps Script (termina en /exec)</label>
+      <input type="url" id="setScriptUrl" class="dark-input" placeholder="https://script.google.com/macros/s/.../exec">
+    </div>
+    <div>
+      <label class="field-lbl" for="setTeamCode">Clave privada de equipo (TEAM_ACCESS_CODE)</label>
+      <input type="password" id="setTeamCode" class="dark-input" placeholder="Ingresa la clave privada">
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button type="button" class="pill-btn green" onclick="window.GeoNotaApp.testDriveInSettings()">🔌 Probar Drive</button>
+      <button type="button" class="pill-btn" onclick="window.GeoNotaApp.copyTeamSetupLink()">🔗 Copiar enlace equipo</button>
+    </div>
+    <div id="tvSettingsTest" style="font-size:12px;color:#8ef0c8;min-height:16px"></div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div>
+        <label class="field-lbl" for="setAuthor">Técnico</label>
+        <input type="text" id="setAuthor" class="dark-input">
+      </div>
+      <div>
+        <label class="field-lbl" for="setProject">Proyecto</label>
+        <input type="text" id="setProject" class="dark-input">
+      </div>
+    </div>
+
+    <div>
+      <label class="field-lbl" for="setQuality">Calidad de subida</label>
+      <select id="setQuality" class="dark-input">
+        <option value="hd">HD Máxima (hasta 3840px · máxima nitidez)</option>
+        <option value="fast3g">Rápida 3G (1920px · ideal con señal débil)</option>
+      </select>
+    </div>
+
+    <label class="switch-row"><span>Subir automáticamente a Google Drive</span><input type="checkbox" id="setAutoSync"></label>
+    <label class="switch-row"><span>Activar archivo .KMZ por defecto</span><input type="checkbox" id="setDefaultKmz"></label>
+
+    <div style="display:flex;align-items:center;gap:10px;padding-top:6px">
+      <img id="ivSettingsLogo" src="./icons/icon-192.png" alt="Logo" style="width:52px;height:52px;border-radius:10px;background:#fff;padding:3px;object-fit:contain">
+      <div style="display:flex;flex-direction:column;gap:5px;flex:1">
+        <input type="file" id="logoFileInput" accept="image/*" style="display:none">
+        <button type="button" class="pill-btn blue" style="justify-content:center" onclick="document.getElementById('logoFileInput').click()">🖼 Cambiar logotipo</button>
+        <button type="button" class="pill-btn" style="justify-content:center" onclick="window.GeoNotaApp.resetLogo()">Usar logo GEONOTA</button>
+      </div>
+    </div>
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="pill-btn" onclick="document.getElementById('settingsDialog').close()">Cancelar</button>
+    <button type="button" class="pill-btn blue" onclick="window.GeoNotaApp.saveSettings()">💾 Guardar</button>
+  </div>
+</dialog>
+
+<script src="./app.js"></script>
+</body>
+</html>

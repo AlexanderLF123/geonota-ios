@@ -1,0 +1,4830 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>GEO_UBI JUSHMRCB</title>
+
+<!-- Leaflet CSS & JS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+<!-- JSZip para lectura y creación de archivos .kmz -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+<!-- Configuración de Google Apps Script (Google Drive) -->
+<script src="drive-config.js"></script>
+
+<!-- Motor matemático geodésico y Google Earth Pro Suite -->
+<script src="geo-earth-pro.js"></script>
+
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0f172a;
+    color: #1e293b;
+  }
+
+  #map {
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    background: #1e293b;
+  }
+
+  /* BARRA SUPERIOR ULTRA-LIMPIA Y DESGLOSABLE */
+  .geo-topbar {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    z-index: 1000;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .geo-left-cluster {
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .geo-left-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .geo-right-cluster {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .geo-dropdown-menu {
+    display: none;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.94);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+    min-width: 210px;
+    max-height: calc(100vh - 80px);
+    overflow-y: auto;
+  }
+  .geo-dropdown-menu.open {
+    display: flex;
+  }
+  .geo-menu-item {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #f8fafc;
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    text-decoration: none;
+    transition: background 0.15s;
+  }
+  .geo-menu-item:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+  .geo-menu-item.active {
+    background: rgba(245, 158, 11, 0.25);
+    border-color: #f59e0b;
+    color: #fde68a;
+  }
+  .geo-menu-item.poly-active {
+    background: rgba(5, 150, 105, 0.35);
+    border-color: #34d399;
+    color: #a7f3d0;
+  }
+  .geo-btn {
+    background: rgba(15, 23, 42, 0.88);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+    padding: 7px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    text-decoration: none;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.28);
+    transition: all 0.2s ease;
+  }
+  .geo-btn:hover {
+    background: rgba(15, 23, 42, 0.98);
+    transform: translateY(-1px);
+  }
+  .geo-btn.active {
+    background: #f59e0b;
+    color: #1b2b4b;
+    border-color: #fde68a;
+    font-weight: 700;
+  }
+  .geo-btn.btn-primary {
+    background: #2563eb;
+    color: #fff;
+    border-color: #60a5fa;
+  }
+  .geo-btn.btn-primary:hover {
+    background: #1d4ed8;
+  }
+  .geo-btn.btn-cam {
+    background: #0f8a5f;
+    color: #fff;
+    border-color: #34d399;
+  }
+
+  /* SELECTOR DE TIPO DE PIN (PIN 1..8 CON DIFERENTES FORMAS Y COLORES SVG) */
+  .pin-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-top: 5px;
+  }
+  .pin-choice-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 4px;
+    border-radius: 10px;
+    border: 1.5px solid #cbd5e1;
+    background: #ffffff;
+    color: #1e293b;
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    text-align: center;
+  }
+  .pin-choice-btn:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+  }
+  .pin-choice-btn.selected {
+    background: #eff6ff;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22);
+    color: #0f172a;
+  }
+  .pin-svg-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  }
+  .saved-pin-icon {
+    background: transparent !important;
+    border: none !important;
+  }
+  .popup-pin-select {
+    width: 100%;
+    margin-top: 4px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    font-size: 11px;
+    background: #f8fafc;
+    color: #0f172a;
+    font-weight: 600;
+  }
+
+  /* BARRA INFERIOR DE COORDENADAS */
+  .geo-coords-bar {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    z-index: 1000;
+    background: rgba(15, 23, 42, 0.9);
+    backdrop-filter: blur(8px);
+    color: #e2e8f0;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 11.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+    border: 1px solid rgba(255,255,255,0.1);
+    pointer-events: auto;
+  }
+  .geo-coords-bar strong {
+    color: #f59e0b;
+  }
+
+  /* PANEL LATERAL FLOTANTE */
+  .geo-drawer {
+    position: absolute;
+    top: 60px;
+    left: 12px;
+    bottom: 44px;
+    width: 360px;
+    max-width: calc(100vw - 24px);
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(12px);
+    border-radius: 16px;
+    z-index: 1000;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.25);
+    border: 1px solid rgba(0,0,0,0.1);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.3s ease;
+  }
+  .geo-drawer.hidden {
+    transform: translateX(-110%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .geo-drawer-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #f8fafc;
+  }
+  .geo-drawer-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .geo-drawer-close {
+    background: #e2e8f0;
+    border: none;
+    border-radius: 50%;
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: #475569;
+    font-size: 13px;
+  }
+  .geo-drawer-close:hover { background: #cbd5e1; }
+
+  /* TABS DEL DRAWER */
+  .geo-tabs {
+    display: flex;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f1f5f9;
+  }
+  .geo-tab-btn {
+    flex: 1;
+    padding: 9px 4px;
+    border: none;
+    background: transparent;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #64748b;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    text-align: center;
+    transition: all 0.2s;
+  }
+  .geo-tab-btn.active {
+    color: #2563eb;
+    border-bottom-color: #2563eb;
+    background: #fff;
+    font-weight: 700;
+  }
+
+  .geo-drawer-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 16px;
+  }
+  .geo-section { display: none; }
+  .geo-section.active { display: block; }
+
+  /* FORMULARIOS */
+  .form-group {
+    margin-bottom: 11px;
+  }
+  .form-group label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #475569;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .form-control {
+    width: 100%;
+    padding: 7px 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 13px;
+    color: #0f172a;
+    background: #fff;
+    outline: none;
+    transition: border 0.2s;
+  }
+  .form-control:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+  }
+  .form-row {
+    display: flex;
+    gap: 8px;
+  }
+  .form-row .form-group { flex: 1; }
+
+  .btn-submit {
+    width: 100%;
+    padding: 9px;
+    background: #f59e0b;
+    color: #1b2b4b;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background 0.2s;
+    box-shadow: 0 2px 6px rgba(245, 158, 11, 0.3);
+  }
+  .btn-submit:hover { background: #d97706; }
+
+  /* DROPZONE KML */
+  .dropzone {
+    border: 2px dashed #94a3b8;
+    border-radius: 12px;
+    padding: 24px 14px;
+    text-align: center;
+    background: #f8fafc;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: #2563eb;
+    background: #eff6ff;
+  }
+  .dropzone-icon { font-size: 32px; margin-bottom: 6px; }
+  .dropzone-text { font-size: 12.5px; color: #334155; font-weight: 600; }
+  .dropzone-sub { font-size: 11px; color: #64748b; margin-top: 2px; }
+
+  /* LISTA DE PUNTOS Y CAPAS */
+  .point-item {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    transition: border 0.2s;
+  }
+  .point-item:hover {
+    border-color: #2563eb;
+    background: #f1f5f9;
+  }
+  .point-info { flex: 1; min-width: 0; }
+  .point-name { font-size: 12.5px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .point-coords { font-size: 10.5px; color: #64748b; font-family: monospace; }
+  .point-del {
+    background: transparent;
+    border: none;
+    color: #ef4444;
+    cursor: pointer;
+    font-size: 13px;
+    padding: 4px;
+    border-radius: 4px;
+  }
+  .point-del:hover { background: #fee2e2; }
+
+  /* POPUP CUSTOM LEAFLET */
+  .leaflet-popup-content-wrapper {
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+    padding: 4px;
+  }
+  .geo-popup-box {
+    padding: 8px;
+    min-width: 220px;
+  }
+  .geo-popup-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #1e3a8a;
+    margin-bottom: 6px;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 4px;
+  }
+  .geo-popup-row {
+    font-size: 11.5px;
+    color: #334155;
+    margin-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .geo-popup-row strong { color: #0f172a; }
+  .geo-popup-actions {
+    margin-top: 8px;
+    display: flex;
+    gap: 6px;
+  }
+  .geo-popup-btn {
+    flex: 1;
+    padding: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #0f172a;
+    cursor: pointer;
+    text-align: center;
+    text-decoration: none;
+  }
+  .geo-popup-btn:hover { background: #e2e8f0; }
+
+  /* TABLA Y ESTILOS PARA POPUP Y CAPAS KML/KMZ */
+  .geo-popup-attr-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 4px 0;
+    font-size: 11px;
+    background: #fff;
+    border-radius: 4px;
+  }
+  .geo-popup-attr-table th, .geo-popup-attr-table td {
+    padding: 3px 6px;
+    border: 1px solid #e2e8f0;
+    text-align: left;
+    vertical-align: top;
+    word-break: break-word;
+  }
+  .geo-popup-attr-table th {
+    background: #f1f5f9;
+    color: #475569;
+    font-weight: 700;
+    width: 38%;
+  }
+  .geo-popup-attr-table tr:nth-child(even) td {
+    background: #f8fafc;
+  }
+  .geo-popup-badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #fff;
+    margin-right: 4px;
+    vertical-align: middle;
+    flex-shrink: 0;
+  }
+  /* ==============================================================
+     ESTILOS DEL ÁRBOL JERÁRQUICO TIPO GOOGLE EARTH PARA KML / KMZ
+     ============================================================== */
+  .kml-tree-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 12px;
+    margin-top: 14px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+  }
+  .kml-tree-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .kml-tree-search {
+    width: 100%;
+    padding: 7px 10px;
+    font-size: 11.5px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #0f172a;
+    outline: none;
+    transition: all 0.2s;
+    box-sizing: border-box;
+    margin-bottom: 8px;
+  }
+  .kml-tree-search:focus {
+    border-color: #2563eb;
+    background: #ffffff;
+    box-shadow: 0 0 0 2px rgba(37,99,235,0.15);
+  }
+  .kml-tree-toolbar {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .kml-tree-tool-btn {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    transition: all 0.15s;
+  }
+  .kml-tree-tool-btn:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+  }
+  .kml-tree-scroll {
+    max-height: 380px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #fcfdfe;
+    padding: 6px 4px;
+  }
+  .kml-node {
+    user-select: none;
+    margin-bottom: 2px;
+  }
+  .kml-node-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 11.5px;
+    color: #1e293b;
+    transition: background 0.15s;
+  }
+  .kml-node-row:hover {
+    background: #eff6ff;
+  }
+  .kml-node-row.active {
+    background: #dbeafe;
+    color: #1d4ed8;
+    font-weight: 600;
+  }
+  .kml-toggle-btn {
+    width: 16px;
+    height: 16px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    color: #64748b;
+    border-radius: 3px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .kml-toggle-btn:hover {
+    background: #cbd5e1;
+    color: #0f172a;
+  }
+  .kml-checkbox {
+    cursor: pointer;
+    margin: 0;
+    accent-color: #2563eb;
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+  .kml-folder-icon {
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  .kml-node-label {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11.5px;
+  }
+  .kml-folder-label {
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .kml-count-badge {
+    font-size: 10px;
+    color: #64748b;
+    background: #e2e8f0;
+    padding: 1px 6px;
+    border-radius: 10px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  .kml-zoom-folder-btn {
+    font-size: 11px;
+    color: #64748b;
+    padding: 2px 4px;
+    border-radius: 4px;
+    cursor: pointer;
+    opacity: 0.6;
+    transition: opacity 0.15s;
+    flex-shrink: 0;
+  }
+  .kml-zoom-folder-btn:hover {
+    opacity: 1;
+    background: #e2e8f0;
+  }
+  .kml-color-pill {
+    width: 13px;
+    height: 13px;
+    border-radius: 3px;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.25);
+  }
+  .kml-feature-sub {
+    font-size: 10px;
+    color: #64748b;
+    margin-left: auto;
+    padding-left: 6px;
+    flex-shrink: 0;
+  }
+  .kml-children {
+    padding-left: 14px;
+    border-left: 1px dashed #cbd5e1;
+    margin-left: 7px;
+    margin-top: 2px;
+  }
+  .kml-children.collapsed {
+    display: none;
+  }
+  .kml-stats-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 6px 0;
+  }
+  .kml-stat-pill {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 2px 8px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #334155;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  @keyframes featurePulse {
+    0% { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 8px #3b82f6); stroke-width: 6; }
+    50% { filter: drop-shadow(0 0 8px #fff) drop-shadow(0 0 20px #60a5fa); stroke-width: 9; }
+    100% { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 8px #3b82f6); stroke-width: 6; }
+  }
+  .kml-highlight-active {
+    animation: featurePulse 1.2s infinite alternate !important;
+  }
+
+  /* RESET LEAFLET DIV ICON PARA EVITAR MARCOS CUADRADOS */
+  .leaflet-div-icon {
+    background: transparent !important;
+    border: none !important;
+  }
+
+  /* PIN PULSANTE UBICACIÓN USUARIO (ANIMACIÓN EN ELEMENTO INTERNO) */
+  .user-loc-container {
+    background: transparent !important;
+    border: none !important;
+  }
+  .user-loc-inner {
+    width: 22px;
+    height: 22px;
+    background: #2563eb;
+    border: 3px solid #ffffff;
+    border-radius: 50%;
+    box-shadow: 0 0 14px rgba(37, 99, 235, 0.9);
+    animation: userPulse 1.8s infinite;
+  }
+  @keyframes userPulse {
+    0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.7); }
+    70% { transform: scale(1.1); box-shadow: 0 0 0 12px rgba(37, 99, 235, 0); }
+    100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+  }
+
+  .geo-btn-min {
+    background: #e2e8f0;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #334155;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.2s;
+  }
+  .geo-btn-min:hover {
+    background: #cbd5e1;
+    color: #0f172a;
+  }
+
+  /* PIN PULSANTE UTM (ANIMACIÓN EN ELEMENTO INTERNO PARA NO AFECTAR TRANSLATE3D DE LEAFLET) */
+  .pulsing-pin-container {
+    background: transparent !important;
+    border: none !important;
+  }
+  .pulsing-pin-inner {
+    width: 24px;
+    height: 24px;
+    background: #f59e0b;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 14px rgba(245, 158, 11, 0.8);
+    animation: pinPulse 1.8s infinite;
+  }
+  @keyframes pinPulse {
+    0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+    70% { transform: scale(1.1); box-shadow: 0 0 0 12px rgba(245, 158, 11, 0); }
+    100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+  }
+
+  /* ==============================================================
+     HERRAMIENTA DE POLÍGONO Y MEDICIÓN DE ÁREA (m²)
+     ============================================================== */
+  .geo-btn.poly-active {
+    background: #059669;
+    color: #ffffff;
+    border-color: #047857;
+    box-shadow: 0 2px 10px rgba(5, 150, 105, 0.45);
+  }
+  .geo-btn.poly-active:hover {
+    background: #047857;
+    color: #ffffff;
+  }
+
+  .poly-toolbar {
+    position: fixed;
+    bottom: 42px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1005;
+    width: min(460px, calc(100vw - 20px));
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(5, 150, 105, 0.35);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.28);
+    padding: 10px 12px;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .poly-toolbar.visible {
+    display: flex;
+  }
+  .poly-toolbar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .poly-toolbar-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #065f46;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .poly-status-pill {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 12px;
+    background: #d1fae5;
+    color: #065f46;
+  }
+  .poly-status-pill.drawing {
+    background: #fef3c7;
+    color: #92400e;
+  }
+  .poly-hint-text {
+    font-size: 11px;
+    color: #475569;
+    line-height: 1.35;
+  }
+  .poly-metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .poly-metric-box {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 8px;
+    padding: 6px 8px;
+    text-align: center;
+  }
+  .poly-metric-box.primary {
+    background: #ecfdf5;
+    border-color: #34d399;
+  }
+  .poly-metric-label {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: #047857;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  .poly-metric-val {
+    font-size: 13px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-top: 1px;
+    font-variant-numeric: tabular-nums;
+  }
+  .poly-actions-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .poly-act-btn {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 5px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #1e293b;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.15s;
+  }
+  .poly-act-btn:hover:not(:disabled) {
+    background: #e2e8f0;
+  }
+  .poly-act-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .poly-act-btn.confirm {
+    background: #059669;
+    border-color: #047857;
+    color: #ffffff;
+  }
+  .poly-act-btn.confirm:hover:not(:disabled) {
+    background: #047857;
+  }
+  .poly-act-btn.danger {
+    color: #dc2626;
+    border-color: #fecaca;
+    background: #fef2f2;
+  }
+  .poly-act-btn.danger:hover:not(:disabled) {
+    background: #fee2e2;
+  }
+
+  /* Vértices numerados arrastrables del polígono */
+  .poly-vertex-icon {
+    background: transparent !important;
+    border: none !important;
+  }
+  .poly-vertex-badge {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #059669;
+    color: #ffffff;
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    font-size: 10px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    transition: transform 0.15s, background 0.15s;
+  }
+  .poly-vertex-badge:hover {
+    transform: scale(1.18);
+  }
+  .poly-vertex-badge.first-closable {
+    background: #f59e0b;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.45), 0 2px 8px rgba(0, 0, 0, 0.4);
+    cursor: pointer;
+  }
+
+  /* Píldora compacta de área en esquina inferior derecha (sin tapar el polígono) */
+  .poly-corner-chip {
+    position: absolute;
+    bottom: 28px;
+    right: 12px;
+    z-index: 1000;
+    background: rgba(6, 78, 59, 0.92);
+    backdrop-filter: blur(8px);
+    color: #ffffff;
+    border: 1px solid rgba(110, 231, 183, 0.7);
+    border-radius: 20px;
+    padding: 5px 12px;
+    font-size: 11.5px;
+    font-weight: 700;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28);
+    cursor: pointer;
+    pointer-events: auto;
+    font-variant-numeric: tabular-nums;
+  }
+  .poly-corner-chip.visible {
+    display: inline-flex;
+  }
+  .poly-corner-chip small {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #a7f3d0;
+  }
+  @media (max-width: 600px) {
+    .poly-corner-chip {
+      bottom: 36px;
+      right: 8px;
+      font-size: 10.5px;
+      padding: 4px 10px;
+    }
+  }
+
+  /* Evitar que el control de zoom de Leaflet choque con la barra superior */
+  .leaflet-top.leaflet-right {
+    top: 52px;
+  }
+
+  /* Tarjeta de área de puntos guardados en la pestaña Guardar KML */
+  .saved-poly-card {
+    background: #ecfdf5;
+    border: 1px solid #6ee7b7;
+    border-radius: 10px;
+    padding: 10px;
+    margin-bottom: 10px;
+  }
+  .saved-poly-card-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #065f46;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .saved-poly-stat {
+    font-size: 11.5px;
+    color: #1e293b;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 3px;
+  }
+  .saved-poly-stat strong {
+    color: #064e3b;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* PINS Y PANEL DE FOTOS DESDE GOOGLE DRIVE (GEONOTA) */
+  .geonota-photo-pin {
+    background: transparent !important;
+    border: none !important;
+  }
+  .geonota-photo-pin-inner {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #0f8a5f;
+    border: 2.5px solid #ffffff;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+    transition: transform 0.15s ease;
+  }
+  .geonota-photo-pin-inner:hover {
+    transform: scale(1.15);
+  }
+  .geonota-popup-img-wrap {
+    position: relative;
+    width: 100%;
+    min-height: 120px;
+    max-height: 210px;
+    border-radius: 8px;
+    margin-bottom: 7px;
+    background: #0f172a;
+    border: 1px solid #cbd5e1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .geonota-popup-img {
+    width: 100%;
+    max-height: 210px;
+    object-fit: cover;
+    display: block;
+  }
+  .geonota-img-placeholder {
+    color: #cbd5e1;
+    font-size: 11.5px;
+    padding: 16px 10px;
+    text-align: center;
+    line-height: 1.4;
+  }
+  .drive-status-card {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 10px;
+    margin-bottom: 10px;
+    font-size: 11.5px;
+    color: #334155;
+  }
+  .drive-status-card.ok {
+    background: #ecfdf5;
+    border-color: #6ee7b7;
+    color: #065f46;
+  }
+  .drive-status-card.warn {
+    background: #fffbeb;
+    border-color: #fcd34d;
+    color: #92400e;
+  }
+  .drive-status-card.err {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    color: #991b1b;
+  }
+  .drive-filter-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .drive-photo-item {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-bottom: 7px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .drive-photo-item:hover {
+    border-color: #0f8a5f;
+    background: #f0fdf4;
+  }
+  .drive-photo-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 3px;
+  }
+  .drive-photo-item-meta {
+    font-size: 10.5px;
+    color: #475569;
+    line-height: 1.35;
+  }
+  .drive-badge-kmz {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 10px;
+    background: #fff7ed;
+    border: 1px solid #fdba74;
+    color: #9a3412;
+    white-space: nowrap;
+  }
+
+  /* MODALES NATIVOS <dialog> (Modern Web Guidance) */
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    background: rgba(15, 23, 42, 0.68);
+    backdrop-filter: blur(3px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  dialog.geo-modal {
+    border: 1px solid #cbd5e1;
+    border-radius: 16px;
+    padding: 0;
+    width: min(500px, calc(100vw - 24px));
+    max-height: calc(100vh - 32px);
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.45);
+    overflow: hidden;
+  }
+  dialog.geo-modal[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .geo-modal-head {
+    padding: 14px 16px;
+    background: #0f172a;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .geo-modal-head h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .geo-modal-close {
+    background: rgba(255, 255, 255, 0.16);
+    border: none;
+    color: #ffffff;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .geo-modal-close:hover {
+    background: rgba(255, 255, 255, 0.28);
+  }
+  .geo-modal-body {
+    padding: 16px;
+    overflow-y: auto;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .geo-modal-tip {
+    background: #f1f5f9;
+    border-left: 3px solid #2563eb;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    color: #334155;
+    margin-bottom: 12px;
+  }
+  .geo-modal-status {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    display: none;
+  }
+  .geo-modal-status.show {
+    display: block;
+  }
+  .geo-modal-status.ok {
+    background: #ecfdf5;
+    border: 1px solid #6ee7b7;
+    color: #065f46;
+  }
+  .geo-modal-status.err {
+    background: #fef2f2;
+    border: 1px solid #fca5a5;
+    color: #991b1b;
+  }
+  .geo-modal-status.info {
+    background: #eff6ff;
+    border: 1px solid #93c5fd;
+    color: #1e40af;
+  }
+  .geo-modal-actions {
+    padding: 12px 16px;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+
+  /* LIGHTBOX HD PARA FOTOS DE DRIVE */
+  dialog.geo-lightbox {
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 14px;
+    padding: 0;
+    width: min(920px, calc(100vw - 24px));
+    max-height: calc(100vh - 28px);
+    background: #0f172a;
+    color: #f8fafc;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    overflow: hidden;
+  }
+  dialog.geo-lightbox[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .geo-lightbox-stage {
+    flex: 1;
+    min-height: 260px;
+    max-height: 72vh;
+    background: #020617;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+    padding: 10px;
+  }
+  .geo-lightbox-stage img {
+    max-width: 100%;
+    max-height: 68vh;
+    object-fit: contain;
+    border-radius: 6px;
+  }
+  .geo-lightbox-foot {
+    padding: 10px 14px;
+    background: #1e293b;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+  }
+
+  @media (max-width: 600px) {
+    .geo-topbar {
+      top: 6px;
+      left: 6px;
+      right: 6px;
+      gap: 6px;
+    }
+    .geo-brand {
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+    .geo-btn {
+      padding: 5px 9px;
+      font-size: 11px;
+    }
+    .geo-coords-bar {
+      bottom: 6px;
+      left: 6px;
+      right: 6px;
+      font-size: 10px;
+      padding: 4px 8px;
+      justify-content: space-between;
+    }
+    .geo-drawer {
+      top: 52px;
+      left: 6px;
+      right: 6px;
+      bottom: 34px;
+      width: auto;
+      max-width: none;
+    }
+    .poly-toolbar {
+      bottom: 36px;
+      padding: 8px 10px;
+    }
+    .poly-metric-val {
+      font-size: 11.5px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<!-- BARRA SUPERIOR ULTRA-LIMPIA Y DESGLOSABLE -->
+<div class="geo-topbar">
+  <div class="geo-left-cluster">
+    <div class="geo-left-row">
+      <button class="geo-btn btn-cam" id="btnBackCameraApk" style="display:none" onclick="if(window.AndroidGeoBridge){window.AndroidGeoBridge.openCamera();}" title="Volver a Cámara GPS">
+        📷 Cámara
+      </button>
+      <button class="geo-btn" id="btnGeoMenu" onclick="toggleGeoMenu()" title="Desplegar herramientas de GEO_UBI">
+        ☰ Menú
+      </button>
+    </div>
+
+    <div class="geo-dropdown-menu" id="geoDropdownMenu">
+      <button class="geo-menu-item active" onclick="toggleCapaFotosDrive();closeGeoMenu();" id="btnFotosDrive">
+        <span>📷 Fotos Drive (0)</span>
+      </button>
+      <button class="geo-menu-item" onclick="abrirConfigDrive();closeGeoMenu();" id="btnConfigDrive">
+        <span>☁️ Config Drive</span>
+      </button>
+      <button class="geo-menu-item" onclick="if(window.GeoEarthUI){window.GeoEarthUI.toggleRuler();}closeGeoMenu();" id="btnRulerMode">
+        <span>📏 Regla / Ruta + Perfil</span>
+      </button>
+      <button class="geo-menu-item" onclick="toggleModoPoligono();closeGeoMenu();" id="btnModoPoligono">
+        <span>📐 Polígono y Área</span>
+      </button>
+      <button class="geo-menu-item" onclick="if(window.GeoEarthUI){window.GeoEarthUI.openBufferDialog();}closeGeoMenu();" id="btnBufferTool">
+        <span>⭕ Círculo / Buffer</span>
+      </button>
+      <button class="geo-menu-item" onclick="if(window.GeoEarthUI){window.GeoEarthUI.toggleGpsTrack();}closeGeoMenu();" id="btnGpsTrack">
+        <span>🛰️ Grabar Track GPS</span>
+      </button>
+      <button class="geo-menu-item" onclick="if(window.GeoEarthUI){window.GeoEarthUI.toggleUtmGrid();}closeGeoMenu();" id="btnUtmGrid">
+        <span>▦ Cuadrícula UTM</span>
+      </button>
+      <button class="geo-menu-item" onclick="if(window.GeoEarthUI){window.GeoEarthUI.toggleFixedLabels();}closeGeoMenu();" id="btnFixedLabels">
+        <span>🏷️ Etiquetas fijas</span>
+      </button>
+      <button class="geo-menu-item active" id="btnToggleDrawer" onclick="toggleDrawer();closeGeoMenu();">
+        <span>✕ Ocultar GIS</span>
+      </button>
+      <button class="geo-menu-item" onclick="toggleMapLayer();closeGeoMenu();" id="btnLayerToggle">
+        <span>🛰️ Mapa: Satélite</span>
+      </button>
+      <button class="geo-menu-item" onclick="if(window.GeoEarthUI){window.GeoEarthUI.printCleanMap();}closeGeoMenu();" id="btnPrintMap">
+        <span>📸 Imprimir / Captura</span>
+      </button>
+      <button class="geo-menu-item" id="btnOpenGalleryApk" style="display:none" onclick="if(window.AndroidGeoBridge){window.AndroidGeoBridge.openGallery();}closeGeoMenu();">
+        <span>🖼️ Galería local</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="geo-right-cluster">
+    <button class="geo-btn" onclick="obtenerUbicacionActual()" id="btnGeoUbicacion" title="Centrar y seguir mi ubicación GPS en vivo">
+      📍 GPS
+    </button>
+  </div>
+</div>
+
+<!-- BARRA FLOTANTE DE POLÍGONO Y MEDICIÓN DE ÁREA (m²) -->
+<div class="poly-toolbar" id="polyToolbar">
+  <div class="poly-toolbar-head">
+    <div class="poly-toolbar-title">
+      <span>📐 Polígono y Área</span>
+      <span class="poly-status-pill drawing" id="polyStatusPill">Dibujando · 0 pts</span>
+    </div>
+    <button class="geo-drawer-close" onclick="cerrarHerramientaPoligono()" title="Salir del modo polígono" style="width:22px;height:22px;font-size:11px">✕</button>
+  </div>
+  <div class="poly-hint-text" id="polyHintText">
+    Haz clic en el mapa para marcar los vértices (mín. 3). También puedes usar tus puntos guardados.
+  </div>
+  <div class="poly-metrics-grid" id="polyMetricsGrid" style="display:none">
+    <div class="poly-metric-box primary">
+      <div class="poly-metric-label">Área (m²)</div>
+      <div class="poly-metric-val" id="polyAreaM2">—</div>
+    </div>
+    <div class="poly-metric-box">
+      <div class="poly-metric-label">Hectáreas</div>
+      <div class="poly-metric-val" id="polyAreaHa">—</div>
+    </div>
+    <div class="poly-metric-box">
+      <div class="poly-metric-label">Perímetro</div>
+      <div class="poly-metric-val" id="polyPerimeter">—</div>
+    </div>
+  </div>
+  <div class="poly-actions-row">
+    <button class="poly-act-btn confirm" id="btnCerrarPoligono" onclick="toggleCerrarPoligonoDibujo()" disabled>
+      ✅ Cerrar Polígono
+    </button>
+    <button class="poly-act-btn" id="btnDeshacerVertice" onclick="deshacerVerticePoligono()" disabled title="Quitar el último vértice">
+      ↩️ Deshacer
+    </button>
+    <button class="poly-act-btn" id="btnUsarGuardados" onclick="cargarPuntosGuardadosEnPoligono()" title="Formar polígono con los puntos guardados en la lista">
+      📍 Usar puntos
+    </button>
+    <button class="poly-act-btn" id="btnGuardarPoligonoLista" onclick="guardarPoligonoEnLista()" style="display:none" title="Guardar vértices en lista para exportar a KML">
+      💾 Guardar
+    </button>
+    <button class="poly-act-btn" id="btnCopiarPoligono" onclick="copiarInfoPoligonoDibujo()" style="display:none" title="Copiar área y perímetro al portapapeles">
+      📋 Copiar
+    </button>
+    <button class="poly-act-btn danger" id="btnLimpiarPoligono" onclick="limpiarPoligonoDibujo()" disabled title="Borrar el polígono">
+      🗑️ Limpiar
+    </button>
+  </div>
+</div>
+
+<!-- BARRA INFERIOR DE COORDENADAS -->
+<div class="geo-coords-bar">
+  <div>UTM 18S: <strong>X:</strong> <span id="lblUtmX">—</span> <strong>Y:</strong> <span id="lblUtmY">—</span></div>
+  <div>GEO: <strong>Lat:</strong> <span id="lblLat">—</span> <strong>Lon:</strong> <span id="lblLon">—</span></div>
+</div>
+
+<!-- PÍLDORA COMPACTA DE ÁREA EN ESQUINA (NO TAPA EL POLÍGONO) -->
+<div class="poly-corner-chip" id="polyCornerChip" onclick="abrirDetallePoligonoActivo()" title="Clic para centrar el polígono y ver sus detalles">
+  <span id="polyCornerChipText">📐 —</span>
+</div>
+
+<!-- PANEL LATERAL (DRAWER) -->
+<div class="geo-drawer" id="geoDrawer">
+  <div class="geo-drawer-header">
+    <div class="geo-drawer-title">
+      <span>🛠️</span> Herramientas GIS
+    </div>
+    <div style="display:flex;align-items:center;gap:6px">
+      <button class="geo-btn-min" onclick="toggleDrawer()" title="Minimizar herramientas GIS" style="width:26px;height:26px;padding:0;justify-content:center;border-radius:50%">➖</button>
+      <button class="geo-drawer-close" onclick="toggleDrawer()" title="Cerrar">✕</button>
+    </div>
+  </div>
+
+  <div class="geo-tabs">
+    <button class="geo-tab-btn active" data-sec="utm" onclick="switchSection('utm')">📍 UTM</button>
+    <button class="geo-tab-btn" data-sec="kml" onclick="switchSection('kml')">📁 KML/KMZ</button>
+    <button class="geo-tab-btn" data-sec="photos" onclick="switchSection('photos')">📷 Fotos</button>
+    <button class="geo-tab-btn" data-sec="export" onclick="switchSection('export')">💾 Guardar</button>
+  </div>
+
+  <div class="geo-drawer-content">
+
+    <!-- SECCIÓN 1: INGRESO UTM -->
+    <div class="geo-section active" id="sec-utm">
+      
+
+      <div class="form-group">
+        <label>Nombre / Etiqueta del Punto</label>
+        <input type="text" id="utmName" class="form-control" placeholder="">
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Este (X)</label>
+          <input type="number" id="utmEast" class="form-control" placeholder="" step="any">
+        </div>
+        <div class="form-group">
+          <label>Norte (Y)</label>
+          <input type="number" id="utmNorth" class="form-control" placeholder="" step="any">
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Zona UTM</label>
+          <select id="utmZone" class="form-control">
+            <option value="18" selected>18 Sur (Lima / Cuenca Rímac)</option>
+            <option value="17">17 Sur (Costa Norte / Centro)</option>
+            <option value="19">19 Sur (Sur / Sierra Este)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Carpeta</label>
+          <input type="text" id="utmFolder" class="form-control" value="Puntos Guardados" placeholder="Carpeta">
+        </div>
+      </div>
+
+      <div class="form-group" style="margin-top:8px">
+        <label>Pin estilo Google Earth Pro</label>
+        <div id="pinPickerGrid"></div>
+      </div>
+
+      <div style="margin-top:14px;display:flex;gap:8px">
+        <button class="btn-submit" onclick="ubicarPuntoUTM()" style="flex:1">
+          📍 Ubicar en Mapa
+        </button>
+        <button class="geo-btn" onclick="guardarPuntoActual()" title="Guardar punto para exportar a KML" style="flex:1;justify-content:center">
+          ➕ Guardar Punto
+        </button>
+      </div>
+      <button class="geo-btn" onclick="obtenerUbicacionActual()" title="Obtener coordenadas desde el GPS del dispositivo" style="width:100%;justify-content:center;margin-top:8px;background:#eff6ff;border-color:#bfdbfe;color:#1e40af">
+        📍 Ubicación actual
+      </button>
+      <button class="geo-btn" onclick="if(window.GeoEarthUI){window.GeoEarthUI.openBulkUtmDialog();}" title="Pegar tabla de coordenadas UTM desde Excel o archivo CSV" style="width:100%;justify-content:center;margin-top:6px;background:#f0fdf4;border-color:#86efac;color:#166534">
+        📋 Importar lote desde Excel / CSV
+      </button>
+
+      
+    </div>
+
+    <!-- SECCIÓN 2: CARGA DE KML / KMZ -->
+    <div class="geo-section" id="sec-kml">
+      <button class="geo-btn" onclick="cargarCapaPreinstalada(true)" style="width:100%;justify-content:center;margin-bottom:10px;background:#ecfdf5;border-color:#6ee7b7;color:#065f46">
+        🗺️ Cargar Trazo JUSHR Preinstalado
+      </button>
+      <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#334155;font-weight:600;margin-bottom:8px;cursor:pointer">
+        <input type="checkbox" id="chkAppendKml" checked>
+        Mantener capas anteriores al cargar otro KML/KMZ
+      </label>
+      <div class="dropzone" id="kmlDropzone" onclick="document.getElementById('fileInputKml').click()">
+        <div class="dropzone-icon">📥</div>
+        <div class="dropzone-text">Arrastra aquí tu archivo .KML o .KMZ</div>
+        <div class="dropzone-sub">o haz clic para buscar en tu dispositivo</div>
+        <input type="file" id="fileInputKml" accept=".kml,.kmz" style="display:none" onchange="handleFileSelect(event)">
+      </div>
+
+      <div id="extraKmlLayersContainer" style="margin-top:10px"></div>
+
+      <div id="kmlLayersList" style="margin-top:12px">
+        <!-- Lista de capas cargadas -->
+      </div>
+    </div>
+
+    <!-- SECCIÓN 2.5: FOTOS DESDE GOOGLE DRIVE (GEONOTA) -->
+    <div class="geo-section" id="sec-photos">
+      <div id="driveStatusCard" class="drive-status-card warn">
+        ⏳ Verificando conexión con Google Drive...
+      </div>
+
+      <div style="display:flex;gap:6px;margin-bottom:10px">
+        <button class="geo-btn btn-primary" onclick="cargarFotosDesdeDrive(true)" style="flex:1;justify-content:center">
+          🔄 Actualizar
+        </button>
+        <button class="geo-btn" onclick="abrirConfigDrive()" style="flex:1;justify-content:center">
+          ⚙️ Cambiar Script
+        </button>
+      </div>
+
+      <div class="drive-filter-bar">
+        <input type="search" id="drivePhotoSearch" class="form-control" placeholder="Buscar por proyecto, técnico, nota o fecha..." oninput="renderizarFotosDriveEnMapaYLista()">
+        <select id="drivePhotoProjectFilter" class="form-control" onchange="renderizarFotosDriveEnMapaYLista()">
+          <option value="">Todos los proyectos</option>
+        </select>
+      </div>
+
+      <div id="drivePhotosList" style="max-height:360px;overflow-y:auto">
+        <!-- Lista de fotos cargadas desde Google Drive -->
+      </div>
+    </div>
+
+    <!-- SECCIÓN 3: EXPORTAR A KML -->
+    <div class="geo-section" id="sec-export">
+      <div id="pointsListContainer" style="max-height:210px;overflow-y:auto;margin-bottom:8px">
+        <!-- Puntos guardados -->
+      </div>
+
+      <div id="savedGeometriesContainer" style="max-height:170px;overflow-y:auto;margin-bottom:10px">
+        <!-- Rutas, buffers y tracks guardados -->
+      </div>
+
+      <div id="savedPolygonInfo" style="display:none">
+        <!-- Área y perímetro cuando los puntos están cerrados en polígono -->
+      </div>
+
+      <button class="geo-btn" onclick="toggleCerrarPuntosGuardados()" id="btnToggleSavedPolygon" style="width:100%;justify-content:center;margin-bottom:8px;background:#ecfdf5;border-color:#6ee7b7;color:#065f46">
+        📐 Cerrar puntos en Polígono (m²)
+      </button>
+
+      <div style="display:flex;gap:6px">
+        <button class="btn-submit" onclick="descargarKml()" id="btnDescargarKml" style="flex:1">
+          💾 Exportar KML
+        </button>
+        <button class="geo-btn btn-primary" onclick="if(window.GeoEarthUI){window.GeoEarthUI.exportAllAsKml(true);}" style="flex:1;justify-content:center">
+          🌍 Exportar KMZ
+        </button>
+      </div>
+
+      <button class="geo-btn" onclick="limpiarTodosPuntos()" style="width:100%;justify-content:center;margin-top:8px;color:#ef4444">
+        🗑️ Limpiar Lista de Puntos
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- MODAL CONFIGURACIÓN GOOGLE APPS SCRIPT / DRIVE -->
+<dialog id="driveConfigDialog" class="geo-modal" closedby="any" aria-labelledby="driveDialogTitle">
+  <div class="geo-modal-head">
+    <h1 id="driveDialogTitle">☁️ Conexión con Google Drive (Apps Script)</h1>
+    <button type="button" class="geo-modal-close" onclick="document.getElementById('driveConfigDialog').close()" aria-label="Cerrar">✕</button>
+  </div>
+  <div class="geo-modal-body">
+    <div class="geo-modal-tip">
+      <strong>Origen actual:</strong> <span id="driveConfigOriginLabel">Archivo drive-config.js</span><br>
+      Para cambiar de Script para <strong>todo el equipo</strong> en GitHub/Render, edita <code>public/drive-config.js</code> o la variable <code>GEONOTA_SCRIPT_URL</code> en Render. También puedes guardar una URL aquí para esta PC.
+    </div>
+
+    <div class="form-group">
+      <label for="driveScriptUrlInput">URL de Google Apps Script (termina en <code>/exec</code>)</label>
+      <input type="url" id="driveScriptUrlInput" class="form-control" placeholder="https://script.google.com/macros/s/.../exec" autofocus>
+    </div>
+
+    <div class="form-group">
+      <label for="driveTeamCodeInput">Clave privada de equipo (<code>TEAM_ACCESS_CODE</code> en Code.gs)</label>
+      <input type="password" id="driveTeamCodeInput" class="form-control" placeholder="Ingresa la clave privada de tu equipo">
+    </div>
+
+    <div id="driveConfigStatusBox" class="geo-modal-status"></div>
+  </div>
+  <div class="geo-modal-actions">
+    <button type="button" class="geo-btn" onclick="restablecerConfigDrivePorDefecto()" title="Borrar cambio local y usar drive-config.js / Render">
+      ↩️ Usar por defecto
+    </button>
+    <button type="button" class="geo-btn" onclick="probarConexionDriveModal()">
+      🔌 Probar
+    </button>
+    <button type="button" class="geo-btn btn-primary" onclick="guardarConfigDriveModal()">
+      💾 Guardar y cargar
+    </button>
+  </div>
+</dialog>
+
+<!-- LIGHTBOX HD PARA VER FOTO COMPLETA CON MARCA DE AGUA -->
+<dialog id="photoLightboxDialog" class="geo-lightbox" closedby="any" aria-labelledby="lightboxTitle">
+  <div class="geo-modal-head">
+    <h1 id="lightboxTitle">📷 Vista previa HD</h1>
+    <button type="button" class="geo-modal-close" onclick="document.getElementById('photoLightboxDialog').close()" aria-label="Cerrar">✕</button>
+  </div>
+  <div class="geo-lightbox-stage" id="lightboxStage">
+    <div class="geonota-img-placeholder">⏳ Cargando fotografía en alta resolución...</div>
+  </div>
+  <div class="geo-lightbox-foot">
+    <div id="lightboxMetaText">—</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button type="button" class="geo-btn" id="btnLightboxDownload" onclick="descargarFotoActualLightbox()" style="padding:5px 10px;font-size:11.5px">⬇️ Descargar JPG</button>
+      <a class="geo-btn btn-primary" id="btnLightboxDriveLink" href="#" target="_blank" rel="noopener noreferrer" style="padding:5px 10px;font-size:11.5px;text-decoration:none">☁️ Abrir en Drive</a>
+    </div>
+  </div>
+</dialog>
+
+<script>
+// ==============================================================
+// 1. MOTOR MATEMÁTICO DE TRANSFORMACIÓN UTM <-> WGS84 (PRECISIÓN SUBMÉTRICA)
+// ==============================================================
+function utmToLatLng(easting, northing, zone = 18, southHemisphere = true) {
+  const a = 6378137.0;
+  const f = 1 / 298.257223563;
+  const k0 = 0.9996;
+  const e = Math.sqrt(2 * f - f * f);
+  const e1 = (1 - Math.sqrt(1 - e * e)) / (1 + Math.sqrt(1 - e * e));
+
+  const x = easting - 500000.0;
+  let y = northing;
+  if (southHemisphere) y -= 10000000.0;
+
+  const m = y / k0;
+  const mu = m / (a * (1 - e * e / 4 - 3 * e * e * e * e / 64 - 5 * e * e * e * e * e * e / 256));
+
+  const phi1Rad = mu + (3 * e1 / 2 - 27 * e1 * e1 * e1 / 32) * Math.sin(2 * mu)
+    + (21 * e1 * e1 / 16 - 55 * e1 * e1 * e1 * e1 / 32) * Math.sin(4 * mu)
+    + (151 * e1 * e1 * e1 / 96) * Math.sin(6 * mu);
+
+  const n1 = a / Math.sqrt(1 - e * e * Math.sin(phi1Rad) * Math.sin(phi1Rad));
+  const t1 = Math.tan(phi1Rad) * Math.tan(phi1Rad);
+  const c1 = (e * e / (1 - e * e)) * Math.cos(phi1Rad) * Math.cos(phi1Rad);
+  const r1 = a * (1 - e * e) / Math.pow(1 - e * e * Math.sin(phi1Rad) * Math.sin(phi1Rad), 1.5);
+  const d = x / (n1 * k0);
+
+  let lat = phi1Rad - (n1 * Math.tan(phi1Rad) / r1) * (d * d / 2 - (5 + 3 * t1 + 10 * c1 - 4 * c1 * c1 - 9 * (e * e / (1 - e * e))) * d * d * d * d / 24
+    + (61 + 90 * t1 + 298 * c1 + 45 * t1 * t1 - 252 * (e * e / (1 - e * e)) - 3 * c1 * c1) * d * d * d * d * d * d / 720);
+  lat = lat * 180 / Math.PI;
+
+  let lon = (d - (1 + 2 * t1 + c1) * d * d * d / 6 + (5 - 2 * c1 + 28 * t1 - 3 * c1 * c1 + 8 * (e * e / (1 - e * e)) + 24 * t1 * t1) * d * d * d * d * d / 120) / Math.cos(phi1Rad);
+  lon = ((zone - 1) * 6 - 180 + 3) + lon * 180 / Math.PI;
+
+  return { lat, lon };
+}
+
+function latLngToUtm(lat, lon, zoneOverride = null) {
+  const a = 6378137.0;
+  const f = 1 / 298.257223563;
+  const k0 = 0.9996;
+  const e = Math.sqrt(2 * f - f * f);
+  const ePrimeSq = (e * e) / (1 - e * e);
+
+  const zone = zoneOverride || (Math.floor((lon + 180) / 6) + 1);
+  const lonOrigin = (zone - 1) * 6 - 180 + 3;
+  const latRad = lat * Math.PI / 180;
+  const lonRad = lon * Math.PI / 180;
+  const lonOriginRad = lonOrigin * Math.PI / 180;
+
+  const n = a / Math.sqrt(1 - e * e * Math.sin(latRad) * Math.sin(latRad));
+  const t = Math.tan(latRad) * Math.tan(latRad);
+  const c = ePrimeSq * Math.cos(latRad) * Math.cos(latRad);
+  const A = Math.cos(latRad) * (lonRad - lonOriginRad);
+
+  const m = a * ((1 - e * e / 4 - 3 * e * e * e * e / 64 - 5 * e * e * e * e * e * e / 256) * latRad
+    - (3 * e * e / 8 + 3 * e * e * e * e / 32 + 45 * e * e * e * e * e * e / 1024) * Math.sin(2 * latRad)
+    + (15 * e * e * e * e / 256 + 45 * e * e * e * e * e * e / 1024) * Math.sin(4 * latRad)
+    - (35 * e * e * e * e * e * e / 3072) * Math.sin(6 * latRad));
+
+  let easting = k0 * n * (A + (1 - t + c) * A * A * A / 6 + (5 - 18 * t + t * t + 72 * c - 58 * ePrimeSq) * A * A * A * A * A / 120) + 500000.0;
+  let northing = k0 * (m + n * Math.tan(latRad) * (A * A / 2 + (5 - t + 9 * c + 4 * c * c) * A * A * A * A / 24 + (61 - 58 * t + t * t + 600 * c - 330 * ePrimeSq) * A * A * A * A * A * A / 720));
+
+  if (lat < 0) northing += 10000000.0;
+
+  return { easting: Math.round(easting * 1000) / 1000, northing: Math.round(northing * 1000) / 1000, zone, south: lat < 0 };
+}
+
+// ==============================================================
+// 2. INICIALIZACIÓN DEL MAPA Y CAPAS
+// ==============================================================
+const RIMAC_CENTER = [-11.988, -76.885]; // Valle del Rímac (entre Ate, Chosica y Chaclacayo)
+const map = L.map('map', {
+  center: RIMAC_CENTER,
+  zoom: 12,
+  zoomControl: false,
+  maxZoom: 21
+});
+
+// Control de zoom en la esquina superior derecha
+L.control.zoom({ position: 'topright' }).addTo(map);
+
+// Capas base
+// 1. Satélite Google Earth Híbrido (Máxima resolución en todo el Valle del Rímac, carreteras y canales, sin límite de zoom)
+const layerGoogleSat = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+  maxZoom: 21,
+  attribution: '&copy; Google Maps / Earth'
+});
+
+// 2. Satélite Esri World Imagery (con maxNativeZoom: 17 para que NUNCA salga "Map data not available" al hacer zoom)
+const layerEsriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  maxNativeZoom: 17,
+  maxZoom: 21,
+  attribution: 'Tiles &copy; Esri &mdash; IGN Perú'
+});
+
+// 3. Calles OpenStreetMap
+const layerStreet = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; OpenStreetMap'
+});
+
+// Iniciar con Google Satélite Híbrido (Google Earth) por defecto para trabajos de campo hidráulicos
+layerGoogleSat.addTo(map);
+let currentLayer = 'sat-google';
+
+function toggleGeoMenu() {
+  const menu = document.getElementById('geoDropdownMenu');
+  const btn = document.getElementById('btnGeoMenu');
+  if (!menu) return;
+  const open = menu.classList.toggle('open');
+  if (btn) btn.classList.toggle('active', open);
+}
+
+function closeGeoMenu() {
+  const menu = document.getElementById('geoDropdownMenu');
+  const btn = document.getElementById('btnGeoMenu');
+  if (menu) menu.classList.remove('open');
+  if (btn) btn.classList.remove('active');
+}
+
+function toggleMapLayer() {
+  const btn = document.getElementById('btnLayerToggle');
+  if (currentLayer === 'sat-google') {
+    map.removeLayer(layerGoogleSat);
+    layerEsriSat.addTo(map);
+    currentLayer = 'sat-esri';
+    btn.innerHTML = '<span>🛰️ Mapa: Esri</span>';
+    btn.title = 'Satélite Esri (clic para cambiar a Calles)';
+  } else if (currentLayer === 'sat-esri') {
+    map.removeLayer(layerEsriSat);
+    layerStreet.addTo(map);
+    currentLayer = 'street';
+    btn.innerHTML = '<span>🗺️ Mapa: Calles</span>';
+    btn.title = 'Mapa Calles (clic para cambiar a Satélite Google Earth)';
+  } else {
+    map.removeLayer(layerStreet);
+    layerGoogleSat.addTo(map);
+    currentLayer = 'sat-google';
+    btn.innerHTML = '<span>🛰️ Mapa: Satélite</span>';
+    btn.title = 'Satélite Google Earth (clic para cambiar a Satélite Esri)';
+  }
+}
+
+function centrarValleRimac() {
+  map.setView(RIMAC_CENTER, 12);
+}
+
+// Grupo de capas para puntos ingresados, polígonos y KML cargados
+const savedPolygonGroup = L.layerGroup().addTo(map);
+const puntosGroup = L.layerGroup().addTo(map);
+const polyDrawGroup = L.layerGroup().addTo(map);
+const kmlGroup = L.layerGroup().addTo(map);
+const drivePhotosGroup = L.layerGroup().addTo(map);
+
+// ==============================================================
+// 2.2. INTEGRACIÓN DE FOTOS GEONOTA DESDE GOOGLE DRIVE (APPS SCRIPT)
+// ==============================================================
+const DRIVE_OVERRIDE_STORAGE_KEY = 'geoubi_drive_override_v1';
+let drivePhotosAll = [];
+let drivePhotosVisible = true;
+let driveConfigResolved = { scriptUrl: '', teamCode: '', origin: 'Sin configurar', maxPhotos: 500, autoLoad: true };
+let driveServerEnvConfig = { scriptUrl: '', teamCode: '' };
+const drivePhotoMarkersById = new Map();
+const drivePhotoDataById = new Map();
+const drivePhotoThumbCache = new Map();
+const drivePhotoFullCache = new Map();
+let currentLightboxPhoto = null;
+let currentLightboxDataUrl = '';
+
+function escGeoHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function normalizeScriptUrl(raw) {
+  let u = String(raw || '').trim().replace(/\s+/g, '');
+  if (!u) return '';
+  if (u.startsWith('http://script.google.com')) {
+    u = 'https://' + u.slice('http://'.length);
+  }
+  return u;
+}
+
+function getLocalDriveOverride() {
+  try {
+    const raw = localStorage.getItem(DRIVE_OVERRIDE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.scriptUrl) {
+      return {
+        scriptUrl: normalizeScriptUrl(parsed.scriptUrl),
+        teamCode: String(parsed.teamCode || '').trim()
+      };
+    }
+  } catch {}
+  return null;
+}
+
+function resolveDriveConfig() {
+  const fileCfg = (window.GEONOTA_DRIVE_CONFIG && typeof window.GEONOTA_DRIVE_CONFIG === 'object')
+    ? window.GEONOTA_DRIVE_CONFIG
+    : {};
+  const override = getLocalDriveOverride();
+  const envUrl = normalizeScriptUrl(driveServerEnvConfig.scriptUrl);
+  const fileUrl = normalizeScriptUrl(fileCfg.scriptUrl);
+
+  let scriptUrl = '';
+  let origin = 'Sin configurar';
+  if (override && override.scriptUrl) {
+    scriptUrl = override.scriptUrl;
+    origin = 'Navegador local (personalizado)';
+  } else if (envUrl) {
+    scriptUrl = envUrl;
+    origin = 'Render (variable GEONOTA_SCRIPT_URL)';
+  } else if (fileUrl) {
+    scriptUrl = fileUrl;
+    origin = 'Archivo public/drive-config.js';
+  }
+
+  const teamCode = (override && override.teamCode)
+    || (driveServerEnvConfig.teamCode && driveServerEnvConfig.teamCode.trim())
+    || (fileCfg.teamCode && String(fileCfg.teamCode).trim())
+    || '';
+
+  driveConfigResolved = {
+    scriptUrl,
+    teamCode,
+    origin,
+    autoLoad: fileCfg.autoLoad !== false,
+    maxPhotos: Number(fileCfg.maxPhotos) > 0 ? Number(fileCfg.maxPhotos) : 500
+  };
+  return driveConfigResolved;
+}
+
+async function fetchServerDriveEnvConfig() {
+  try {
+    const res = await fetch('/api/drive-config', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && typeof data === 'object') {
+      driveServerEnvConfig = {
+        scriptUrl: normalizeScriptUrl(data.scriptUrl || ''),
+        teamCode: String(data.teamCode || '').trim()
+      };
+    }
+  } catch {
+    // Si se abre estático sin server.js, usa drive-config.js y localStorage
+  }
+}
+
+function buildAppsScriptUrl(baseUrl, params) {
+  const url = new URL(baseUrl);
+  Object.entries(params || {}).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') {
+      url.searchParams.set(k, String(v));
+    }
+  });
+  return url.toString();
+}
+
+async function fetchAppsScriptJson(baseUrl, params) {
+  const fullUrl = buildAppsScriptUrl(baseUrl, params);
+  const res = await fetch(fullUrl, { method: 'GET', redirect: 'follow' });
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    if (text.toLowerCase().includes('<html') || text.toLowerCase().includes('<!doctype')) {
+      throw new Error('Google devolvió HTML en lugar de JSON. Verifica que en Apps Script "Quién tiene acceso" sea "Cualquier persona" y que la URL termine en /exec.');
+    }
+    throw new Error('Respuesta inesperada del Apps Script (HTTP ' + res.status + ').');
+  }
+  return data;
+}
+
+function setDriveStatusCard(kind, htmlMsg) {
+  const card = document.getElementById('driveStatusCard');
+  if (!card) return;
+  card.className = 'drive-status-card ' + kind;
+  card.innerHTML = htmlMsg;
+}
+
+function formatPhotoDateEs(raw) {
+  if (!raw) return 'Sin fecha';
+  const d = new Date(raw);
+  if (!isNaN(d.getTime())) {
+    return d.toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' });
+  }
+  return String(raw);
+}
+
+async function cargarImagenFotoDrive(fileId, mode = 'thumb') {
+  if (!fileId) return null;
+  if (mode === 'full' && drivePhotoFullCache.has(fileId)) {
+    return drivePhotoFullCache.get(fileId);
+  }
+  if (mode !== 'full' && drivePhotoFullCache.has(fileId)) {
+    return drivePhotoFullCache.get(fileId);
+  }
+  if (mode !== 'full' && drivePhotoThumbCache.has(fileId)) {
+    return drivePhotoThumbCache.get(fileId);
+  }
+
+  const cfg = resolveDriveConfig();
+  if (!cfg.scriptUrl) return null;
+
+  const data = await fetchAppsScriptJson(cfg.scriptUrl, {
+    action: 'photo',
+    id: fileId,
+    mode: mode,
+    code: cfg.teamCode
+  });
+  if (!data || !data.ok || !data.dataUrl) {
+    throw new Error((data && data.error) || 'No se pudo cargar la imagen desde Drive.');
+  }
+  if (mode === 'full' || !data.isThumb) {
+    drivePhotoFullCache.set(fileId, data.dataUrl);
+  }
+  drivePhotoThumbCache.set(fileId, data.dataUrl);
+  return data.dataUrl;
+}
+
+function buildPhotoPopupHtml(p) {
+  const safeId = escGeoHtml(p.id);
+  const utm = latLngToUtm(p.latitude, p.longitude, 18);
+  const utmText = p.utmFormatted || `${utm.zone}${utm.south ? 'S' : 'N'} ${utm.easting.toFixed(3)}E ${utm.northing.toFixed(3)}N`;
+  const altStr = p.altitude !== null && p.altitude !== undefined && p.altitude !== '' ? `${Number(p.altitude).toFixed(1)} m` : 'N/D';
+  const dateStr = formatPhotoDateEs(p.capturedAt);
+  const cachedSrc = p.driveFileId ? (drivePhotoFullCache.get(p.driveFileId) || drivePhotoThumbCache.get(p.driveFileId) || '') : '';
+
+  const imgBlock = cachedSrc
+    ? `<img class="geonota-popup-img" src="${cachedSrc}" alt="${escGeoHtml(p.note || p.project)}" />`
+    : `<div class="geonota-img-placeholder" id="thumb-box-${safeId}">${p.driveFileId ? '⏳ Cargando vista previa desde Drive...' : '📷 Sin archivo en Drive'}</div>`;
+
+  return `
+    <div class="geo-popup-box" style="min-width:255px;max-width:300px">
+      <div class="geo-popup-title">📷 ${escGeoHtml(p.project || 'GeoNota')}</div>
+      <div class="geonota-popup-img-wrap" id="img-wrap-${safeId}" onclick="abrirLightboxFotoDrive('${safeId}')" title="Clic para ampliar en alta resolución">
+        ${imgBlock}
+      </div>
+      ${p.note ? `<div class="geo-popup-row"><span>Nota:</span> <strong>${escGeoHtml(p.note)}</strong></div>` : ''}
+      <div class="geo-popup-row"><span>UTM:</span> <strong>${escGeoHtml(utmText)}</strong></div>
+      <div class="geo-popup-row"><span>Alt / Brújula:</span> <strong>${escGeoHtml(altStr)} · ${escGeoHtml(p.compass || 'N/D')}</strong></div>
+      <div class="geo-popup-row"><span>Técnico:</span> <strong>${escGeoHtml(p.author || 'Técnico')}</strong></div>
+      <div class="geo-popup-row"><span>Fecha:</span> <strong>${escGeoHtml(dateStr)}</strong></div>
+      ${p.address ? `<div class="geo-popup-row"><span>Dirección:</span> <strong>${escGeoHtml(p.address)}</strong></div>` : ''}
+      <div class="geo-popup-actions">
+        <button class="geo-popup-btn" onclick="abrirLightboxFotoDrive('${safeId}')">🔍 Ampliar HD</button>
+        <button class="geo-popup-btn" onclick="descargarKmzFotoDrive('${safeId}')" style="background:#fff7ed;border-color:#fdba74;color:#9a3412">🌍 KMZ</button>
+        ${p.driveWebLink ? `<a class="geo-popup-btn" href="${escGeoHtml(p.driveWebLink)}" target="_blank" rel="noopener noreferrer" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46">☁️ Drive</a>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+async function onPhotoMarkerPopupOpen(p) {
+  if (!p.driveFileId) return;
+  const wrap = document.getElementById('img-wrap-' + p.id);
+  if (!wrap) return;
+  if (wrap.querySelector('img')) return;
+  try {
+    const dataUrl = await cargarImagenFotoDrive(p.driveFileId, 'thumb');
+    const latestWrap = document.getElementById('img-wrap-' + p.id);
+    if (latestWrap && dataUrl) {
+      latestWrap.innerHTML = `<img class="geonota-popup-img" src="${dataUrl}" alt="${escGeoHtml(p.note || p.project)}" />`;
+    }
+  } catch (err) {
+    const latestWrap = document.getElementById('img-wrap-' + p.id);
+    if (latestWrap) {
+      latestWrap.innerHTML = `<div class="geonota-img-placeholder">⚠️ ${escGeoHtml(err.message || 'No se pudo cargar la vista previa')}<br><small>Usa "☁️ Drive" para abrirla</small></div>`;
+    }
+  }
+}
+
+function populateDriveProjectFilter() {
+  const select = document.getElementById('drivePhotoProjectFilter');
+  if (!select) return;
+  const prev = select.value;
+  const projects = Array.from(new Set(drivePhotosAll.map(p => p.project || 'General'))).sort((a, b) => a.localeCompare(b, 'es'));
+  select.innerHTML = '<option value="">Todos los proyectos (' + drivePhotosAll.length + ')</option>' +
+    projects.map(proj => `<option value="${escGeoHtml(proj)}">${escGeoHtml(proj)}</option>`).join('');
+  if (projects.includes(prev)) select.value = prev;
+}
+
+function renderizarFotosDriveEnMapaYLista() {
+  const q = (document.getElementById('drivePhotoSearch')?.value || '').trim().toLowerCase();
+  const projFilter = (document.getElementById('drivePhotoProjectFilter')?.value || '').trim();
+
+  const filtered = drivePhotosAll.filter(p => {
+    if (projFilter && (p.project || 'General') !== projFilter) return false;
+    if (!q) return true;
+    const hay = [p.project, p.author, p.note, p.address, p.utmFormatted, p.capturedAt, p.fileName].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+
+  drivePhotosGroup.clearLayers();
+  drivePhotoMarkersById.clear();
+  drivePhotoDataById.clear();
+
+  filtered.forEach(p => {
+    drivePhotoDataById.set(p.id, p);
+    const camIcon = L.divIcon({
+      className: 'geonota-photo-pin',
+      html: '<div class="geonota-photo-pin-inner" title="' + escGeoHtml(p.note || p.project) + '">📷</div>',
+      iconSize: [30, 30],
+      iconAnchor: [15, 15],
+      popupAnchor: [0, -16]
+    });
+
+    const marker = L.marker([p.latitude, p.longitude], { icon: camIcon });
+    marker.bindPopup(() => buildPhotoPopupHtml(p), { maxWidth: 320 });
+    marker.bindTooltip(`📷 ${p.project}${p.note ? ': ' + p.note : ''}`, { direction: 'top', offset: [0, -14] });
+    marker.on('popupopen', () => onPhotoMarkerPopupOpen(p));
+    marker.addTo(drivePhotosGroup);
+    drivePhotoMarkersById.set(p.id, marker);
+  });
+
+  const btn = document.getElementById('btnFotosDrive');
+  if (btn) {
+    btn.innerHTML = `<span>📷 Fotos (${filtered.length})</span>`;
+    btn.classList.toggle('active', drivePhotosVisible && filtered.length > 0);
+  }
+
+  if (!drivePhotosVisible && map.hasLayer(drivePhotosGroup)) {
+    map.removeLayer(drivePhotosGroup);
+  } else if (drivePhotosVisible && !map.hasLayer(drivePhotosGroup)) {
+    drivePhotosGroup.addTo(map);
+  }
+
+  const listEl = document.getElementById('drivePhotosList');
+  if (!listEl) return;
+  if (filtered.length === 0) {
+    listEl.innerHTML = drivePhotosAll.length === 0
+      ? '<div style="font-size:12px;color:#64748b;text-align:center;padding:16px">No hay fotos con coordenadas para mostrar todavía.</div>'
+      : '<div style="font-size:12px;color:#64748b;text-align:center;padding:16px">Ninguna foto coincide con el filtro actual.</div>';
+    return;
+  }
+
+  listEl.innerHTML = filtered.map(p => {
+    const safeId = escGeoHtml(p.id);
+    const utm = latLngToUtm(p.latitude, p.longitude, 18);
+    const utmLine = p.utmFormatted || `18S ${utm.easting.toFixed(3)}E ${utm.northing.toFixed(3)}N`;
+    return `
+      <div class="drive-photo-item" onclick="enfocarFotoDrive('${safeId}')">
+        <div class="drive-photo-item-head">
+          <span>📷 ${escGeoHtml(p.project || 'General')}</span>
+          ${p.kmzDriveWebLink ? '<span class="drive-badge-kmz">🌍 KMZ</span>' : ''}
+        </div>
+        ${p.note ? `<div class="drive-photo-item-meta" style="color:#0f172a;font-weight:600;margin-bottom:2px">${escGeoHtml(p.note)}</div>` : ''}
+        <div class="drive-photo-item-meta">
+          👤 ${escGeoHtml(p.author || 'Técnico')} · 🕒 ${escGeoHtml(formatPhotoDateEs(p.capturedAt))}<br>
+          📍 ${escGeoHtml(utmLine)}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function enfocarFotoDrive(photoId) {
+  const p = drivePhotoDataById.get(photoId);
+  const marker = drivePhotoMarkersById.get(photoId);
+  if (!p || !marker) return;
+  if (!drivePhotosVisible) {
+    drivePhotosVisible = true;
+    drivePhotosGroup.addTo(map);
+  }
+  map.setView([p.latitude, p.longitude], Math.max(map.getZoom(), 18), { animate: true });
+  setTimeout(() => marker.openPopup(), 260);
+}
+
+async function cargarFotosDesdeDrive(showFeedback = false) {
+  const cfg = resolveDriveConfig();
+  const btn = document.getElementById('btnFotosDrive');
+  const inAndroidApp = Boolean(window.AndroidGeoBridge && window.AndroidGeoBridge.getLocalPhotosJson);
+
+  // En el APK Android, cargar fotos locales instantáneamente (y complementar con Drive si está configurado)
+  if (inAndroidApp && !cfg.scriptUrl) {
+    try {
+      const localRaw = JSON.parse(window.AndroidGeoBridge.getLocalPhotosJson() || '[]');
+      drivePhotosAll = localRaw
+        .filter(p => Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude)))
+        .map(p => ({
+          ...p,
+          source: 'local',
+          compass: p.compassDeg !== null && p.compassDeg !== undefined ? `${Math.round(p.compassDeg)}° ${p.compassCardinal || ''}` : 'N/D'
+        }));
+      drivePhotosAll.forEach(p => {
+        if (p.imageUrl && p.id) {
+          drivePhotoThumbCache.set(p.id, p.imageUrl);
+          drivePhotoFullCache.set(p.id, p.imageUrl);
+          p.driveFileId = p.id;
+        }
+      });
+      populateDriveProjectFilter();
+      renderizarFotosDriveEnMapaYLista();
+      setDriveStatusCard('ok', `<strong>📱 Fotos locales de GeoNota</strong><br>${drivePhotosAll.length} foto(s) tomadas en este equipo.`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  if (!cfg.scriptUrl || !cfg.teamCode) {
+    setDriveStatusCard(
+      'warn',
+      '<strong>🔒 Acceso protegido con clave de equipo.</strong><br>Pulsa <strong>⚙️ Cambiar Script</strong> e ingresa tu URL <code>/exec</code> y clave privada para cargar tus fotos y el trazo JUSHR desde Drive.'
+    );
+    if (btn) {
+      btn.innerHTML = '<span>📷 Fotos (0)</span>';
+      btn.classList.remove('active');
+    }
+    renderizarFotosDriveEnMapaYLista();
+    return false;
+  }
+
+  setDriveStatusCard('warn', '⏳ Sincronizando fotos desde Google Drive...');
+  if (btn) btn.innerHTML = '<span>⏳ Fotos Drive...</span>';
+
+  try {
+    const data = await fetchAppsScriptJson(cfg.scriptUrl, {
+      action: 'photos',
+      code: cfg.teamCode,
+      limit: cfg.maxPhotos
+    });
+
+    if (!data || data.ok === false) {
+      throw new Error((data && data.error) || 'No se pudieron leer las fotos desde Drive.');
+    }
+
+    if (!Array.isArray(data.photos)) {
+      throw new Error('Tu Google Apps Script respondió, pero sigue en versión v1.0 (sin listado de fotos). Pega el nuevo Code.gs v2.0 en Apps Script y publica una "Nueva versión".');
+    }
+
+    drivePhotosAll = data.photos.filter(p => Number.isFinite(Number(p.latitude)) && Number.isFinite(Number(p.longitude)));
+    populateDriveProjectFilter();
+    renderizarFotosDriveEnMapaYLista();
+
+    setDriveStatusCard(
+      'ok',
+      `<strong>✅ Conectado a Drive (${escGeoHtml(data.rootFolder || 'GeoNota')})</strong><br>` +
+      `${drivePhotosAll.length} foto(s) georreferenciada(s) · Origen: ${escGeoHtml(cfg.origin)}`
+    );
+    return true;
+  } catch (err) {
+    setDriveStatusCard(
+      'err',
+      `<strong>❌ Error al leer Drive:</strong><br>${escGeoHtml(err.message || String(err))}`
+    );
+    if (btn) {
+      btn.innerHTML = '<span>📷 Fotos (!)</span>';
+      btn.classList.remove('active');
+    }
+    if (showFeedback) {
+      console.error('Error cargando fotos Drive:', err);
+    }
+    return false;
+  }
+}
+
+function toggleCapaFotosDrive() {
+  const cfg = resolveDriveConfig();
+  if (!cfg.scriptUrl) {
+    abrirConfigDrive();
+    return;
+  }
+  drivePhotosVisible = !drivePhotosVisible;
+  const btn = document.getElementById('btnFotosDrive');
+  if (drivePhotosVisible) {
+    drivePhotosGroup.addTo(map);
+    if (drivePhotosAll.length === 0) {
+      cargarFotosDesdeDrive(true);
+    }
+  } else {
+    map.removeLayer(drivePhotosGroup);
+  }
+  if (btn) {
+    btn.classList.toggle('active', drivePhotosVisible && drivePhotosAll.length > 0);
+  }
+}
+
+async function abrirLightboxFotoDrive(photoId) {
+  const p = drivePhotoDataById.get(photoId);
+  if (!p) return;
+  currentLightboxPhoto = p;
+  currentLightboxDataUrl = '';
+
+  const dlg = document.getElementById('photoLightboxDialog');
+  const titleEl = document.getElementById('lightboxTitle');
+  const stageEl = document.getElementById('lightboxStage');
+  const metaEl = document.getElementById('lightboxMetaText');
+  const driveLinkEl = document.getElementById('btnLightboxDriveLink');
+
+  if (titleEl) titleEl.textContent = `📷 ${p.project || 'GeoNota'}${p.note ? ' — ' + p.note : ''}`;
+  if (metaEl) metaEl.textContent = `${p.author || 'Técnico'} · ${formatPhotoDateEs(p.capturedAt)} · ${p.utmFormatted || ''}`;
+  if (driveLinkEl) {
+    driveLinkEl.href = p.driveWebLink || '#';
+    driveLinkEl.style.display = p.driveWebLink ? 'inline-flex' : 'none';
+  }
+
+  const cachedFull = p.driveFileId ? drivePhotoFullCache.get(p.driveFileId) : '';
+  if (cachedFull) {
+    currentLightboxDataUrl = cachedFull;
+    stageEl.innerHTML = `<img src="${cachedFull}" alt="${escGeoHtml(p.note || p.project)}" />`;
+  } else {
+    stageEl.innerHTML = '<div class="geonota-img-placeholder">⏳ Descargando fotografía original HD desde tu Google Drive...</div>';
+  }
+
+  dlg.showModal();
+
+  if (!cachedFull && p.driveFileId) {
+    try {
+      const fullUrl = await cargarImagenFotoDrive(p.driveFileId, 'full');
+      if (currentLightboxPhoto && currentLightboxPhoto.id === p.id && fullUrl) {
+        currentLightboxDataUrl = fullUrl;
+        stageEl.innerHTML = `<img src="${fullUrl}" alt="${escGeoHtml(p.note || p.project)}" />`;
+      }
+    } catch (err) {
+      if (currentLightboxPhoto && currentLightboxPhoto.id === p.id) {
+        stageEl.innerHTML = `<div class="geonota-img-placeholder">⚠️ ${escGeoHtml(err.message || 'Error al cargar HD')}<br><small>Usa el botón "☁️ Abrir en Drive".</small></div>`;
+      }
+    }
+  }
+}
+
+function descargarFotoActualLightbox() {
+  if (!currentLightboxPhoto) return;
+  if (!currentLightboxDataUrl) {
+    if (currentLightboxPhoto.driveWebLink) {
+      window.open(currentLightboxPhoto.driveWebLink, '_blank', 'noopener,noreferrer');
+    }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = currentLightboxDataUrl;
+  a.download = currentLightboxPhoto.fileName || `GeoNota_${currentLightboxPhoto.id}.jpg`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function escapeXmlStr(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+async function descargarKmzFotoDrive(photoId) {
+  const p = drivePhotoDataById.get(photoId);
+  if (!p) return;
+  if (p.source === 'local' && window.AndroidGeoBridge && window.AndroidGeoBridge.exportPhotoKmz) {
+    window.AndroidGeoBridge.exportPhotoKmz(p.id);
+    return;
+  }
+  const cfg = resolveDriveConfig();
+
+  // 1) Si ya existe un .kmz guardado en Drive, descargarlo directo vía Apps Script
+  if (p.kmzFileId && cfg.scriptUrl) {
+    try {
+      const data = await fetchAppsScriptJson(cfg.scriptUrl, {
+        action: 'kmz',
+        id: p.kmzFileId,
+        code: cfg.teamCode
+      });
+      if (data && data.ok && data.base64) {
+        const bin = atob(data.base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blob = new Blob([bytes], { type: 'application/vnd.google-earth.kmz' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = data.fileName || (p.fileName ? p.fileName.replace(/\.jpg$/i, '.kmz') : `GeoNota_${p.id}.kmz`);
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        return;
+      }
+    } catch {
+      if (p.kmzDriveWebLink) {
+        window.open(p.kmzDriveWebLink, '_blank', 'noopener,noreferrer');
+        return;
+      }
+    }
+  }
+
+  // 2) Si la foto no tenía .kmz en Drive, generarlo al instante en el navegador con JSZip
+  if (typeof JSZip === 'undefined') {
+    if (p.kmzDriveWebLink) window.open(p.kmzDriveWebLink, '_blank', 'noopener,noreferrer');
+    return;
+  }
+
+  const zip = new JSZip();
+  let photoEmbedTag = '';
+  const dataUrl = p.driveFileId ? (drivePhotoFullCache.get(p.driveFileId) || drivePhotoThumbCache.get(p.driveFileId) || '') : '';
+  if (dataUrl && dataUrl.includes(',')) {
+    const b64 = dataUrl.split(',')[1];
+    zip.file('files/photo.jpg', b64, { base64: true });
+    photoEmbedTag = '<p><img src="files/photo.jpg" style="max-width:480px;border-radius:8px"/></p>';
+  }
+
+  const descHtml = `${photoEmbedTag}<p><b>Proyecto:</b> ${escGeoHtml(p.project)}<br/>` +
+    `<b>Técnico:</b> ${escGeoHtml(p.author)}<br/>` +
+    `<b>Nota:</b> ${escGeoHtml(p.note || '-')}<br/>` +
+    `<b>UTM:</b> ${escGeoHtml(p.utmFormatted || '-')}<br/>` +
+    `<b>Fecha:</b> ${escGeoHtml(formatPhotoDateEs(p.capturedAt))}<br/>` +
+    (p.driveWebLink ? `<a href="${escGeoHtml(p.driveWebLink)}">Abrir foto original en Google Drive</a>` : '') +
+    `</p>`;
+
+  const kml = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>${escapeXmlStr(p.project || 'GeoNota')}</name>
+    <Placemark>
+      <name>${escapeXmlStr(p.note || p.project || 'Foto GeoNota')}</name>
+      <description><![CDATA[${descHtml}]]></description>
+      <Point>
+        <coordinates>${p.longitude},${p.latitude},${p.altitude || 0}</coordinates>
+      </Point>
+    </Placemark>
+  </Document>
+</kml>`;
+
+  zip.file('doc.kml', kml);
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = (p.fileName ? p.fileName.replace(/\.jpg$/i, '') : `GeoNota_${p.id}`) + '.kmz';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+// ==============================================================
+// MODAL DE CONFIGURACIÓN DE GOOGLE APPS SCRIPT
+// ==============================================================
+function setDriveModalStatus(kind, text) {
+  const box = document.getElementById('driveConfigStatusBox');
+  if (!box) return;
+  box.className = 'geo-modal-status show ' + kind;
+  box.textContent = text;
+}
+
+function abrirConfigDrive() {
+  const cfg = resolveDriveConfig();
+  const dlg = document.getElementById('driveConfigDialog');
+  document.getElementById('driveScriptUrlInput').value = cfg.scriptUrl || '';
+  document.getElementById('driveTeamCodeInput').value = cfg.teamCode || '';
+  document.getElementById('driveConfigOriginLabel').textContent = cfg.origin;
+  const box = document.getElementById('driveConfigStatusBox');
+  if (box) box.className = 'geo-modal-status';
+  dlg.showModal();
+}
+
+async function probarConexionDriveModal() {
+  const url = normalizeScriptUrl(document.getElementById('driveScriptUrlInput').value);
+  const code = (document.getElementById('driveTeamCodeInput').value || '').trim();
+  if (!url) {
+    setDriveModalStatus('err', 'Pega primero la URL de tu Google Apps Script (termina en /exec).');
+    return;
+  }
+  setDriveModalStatus('info', '⏳ Probando conexión con Google Apps Script...');
+  try {
+    const health = await fetchAppsScriptJson(url, {});
+    if (!health || !health.ok) {
+      throw new Error((health && health.error) || 'El Script no respondió ok:true.');
+    }
+    const listRes = await fetchAppsScriptJson(url, { action: 'photos', code, limit: 5 });
+    if (!listRes || listRes.ok === false) {
+      throw new Error((listRes && listRes.error) || 'Código de equipo inválido.');
+    }
+    if (!Array.isArray(listRes.photos)) {
+      setDriveModalStatus('err', '⚠️ Conectó al Script, pero sigue en versión v1.0. Pega Code.gs v2.0 en Apps Script y publica una "Nueva versión".');
+      return;
+    }
+    setDriveModalStatus('ok', `✅ Conexión perfecta con Drive (${health.rootFolder || 'GeoNota'}). Carpeta lista y lectura de fotos activa.`);
+  } catch (err) {
+    setDriveModalStatus('err', '❌ ' + (err.message || String(err)));
+  }
+}
+
+async function guardarConfigDriveModal() {
+  const url = normalizeScriptUrl(document.getElementById('driveScriptUrlInput').value);
+  const code = (document.getElementById('driveTeamCodeInput').value || '').trim();
+  if (!url || !code) {
+    setDriveModalStatus('err', 'Ingresa tanto tu URL de Google Apps Script (/exec) como la clave privada de equipo.');
+    return;
+  }
+  localStorage.setItem(DRIVE_OVERRIDE_STORAGE_KEY, JSON.stringify({ scriptUrl: url, teamCode: code }));
+  drivePhotoThumbCache.clear();
+  drivePhotoFullCache.clear();
+  resolveDriveConfig();
+  document.getElementById('driveConfigOriginLabel').textContent = driveConfigResolved.origin;
+  const ok = await cargarFotosDesdeDrive(true);
+  if (ok) {
+    cargarCapaPreinstalada(false);
+    document.getElementById('driveConfigDialog').close();
+    switchSection('photos');
+    const drawer = document.getElementById('geoDrawer');
+    if (drawer && drawer.classList.contains('hidden')) toggleDrawer();
+  } else {
+    setDriveModalStatus('err', 'Se guardó la configuración, pero la clave o URL devolvió error. Verifica Code.gs v2.1.');
+  }
+}
+
+async function restablecerConfigDrivePorDefecto() {
+  localStorage.removeItem(DRIVE_OVERRIDE_STORAGE_KEY);
+  drivePhotoThumbCache.clear();
+  drivePhotoFullCache.clear();
+  const cfg = resolveDriveConfig();
+  document.getElementById('driveScriptUrlInput').value = cfg.scriptUrl || '';
+  document.getElementById('driveTeamCodeInput').value = cfg.teamCode || '';
+  document.getElementById('driveConfigOriginLabel').textContent = cfg.origin;
+  setDriveModalStatus('info', '↩️ Restablecido al valor por defecto (' + cfg.origin + ').');
+  await cargarFotosDesdeDrive(false);
+}
+
+// ==============================================================
+// 2.5. CÁLCULO GEODÉSICO DE ÁREA (m² / ha) Y PERÍMETRO (WGS84)
+// ==============================================================
+function calculateGeodeticPolygonArea(coords) {
+  if (!coords || coords.length < 3) return 0;
+  const a = 6378137.0;
+  const f = 1 / 298.257223563;
+  const e2 = 2 * f - f * f;
+  const e = Math.sqrt(e2);
+
+  function qFunc(latRad) {
+    const sinLat = Math.sin(latRad);
+    const eSin = e * sinLat;
+    return (1 - e2) * (sinLat / (1 - eSin * eSin) - (1 / (2 * e)) * Math.log((1 - eSin) / (1 + eSin)));
+  }
+
+  const qPole = qFunc(Math.PI / 2);
+  const rAuthalicSq = (a * a * qPole) / 2;
+
+  const pts = coords.slice();
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  if (pts.length > 3 && Math.abs(first[0] - last[0]) < 1e-12 && Math.abs(first[1] - last[1]) < 1e-12) {
+    pts.pop();
+  }
+  const n = pts.length;
+  if (n < 3) return 0;
+
+  let total = 0;
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i - 1 + n) % n];
+    const curr = pts[i];
+    const next = pts[(i + 1) % n];
+
+    const lonPrev = prev[1] * Math.PI / 180;
+    const lonNext = next[1] * Math.PI / 180;
+    const latCurr = curr[0] * Math.PI / 180;
+
+    let dLon = lonNext - lonPrev;
+    if (dLon > Math.PI) dLon -= 2 * Math.PI;
+    if (dLon < -Math.PI) dLon += 2 * Math.PI;
+
+    const sinBeta = qFunc(latCurr) / qPole;
+    total += dLon * sinBeta;
+  }
+
+  return Math.abs((total * rAuthalicSq) / 2);
+}
+
+function calculatePolygonPerimeter(coords, isClosed = true) {
+  if (!coords || coords.length < 2) return 0;
+  let meters = 0;
+  for (let i = 0; i < coords.length - 1; i++) {
+    meters += L.latLng(coords[i][0], coords[i][1]).distanceTo(L.latLng(coords[i + 1][0], coords[i + 1][1]));
+  }
+  if (isClosed && coords.length >= 3) {
+    meters += L.latLng(coords[coords.length - 1][0], coords[coords.length - 1][1])
+      .distanceTo(L.latLng(coords[0][0], coords[0][1]));
+  }
+  return meters;
+}
+
+function formatAreaM2(areaM2) {
+  return areaM2.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m²';
+}
+
+function formatAreaHa(areaM2) {
+  return (areaM2 / 10000).toLocaleString('es-PE', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) + ' ha';
+}
+
+function formatDistanceMeters(meters) {
+  if (meters >= 1000) {
+    return (meters / 1000).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' km';
+  }
+  return meters.toLocaleString('es-PE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' m';
+}
+
+function getPolygonCentroid(coords) {
+  if (!coords || coords.length === 0) return null;
+  let latSum = 0;
+  let lonSum = 0;
+  coords.forEach(c => {
+    latSum += c[0];
+    lonSum += c[1];
+  });
+  return [latSum / coords.length, lonSum / coords.length];
+}
+
+// ==============================================================
+// 3. TRACKING DEL MOUSE Y CLIC EN EL MAPA
+// ==============================================================
+map.on('mousemove', function(e) {
+  const utm = latLngToUtm(e.latlng.lat, e.latlng.lng, 18);
+  document.getElementById('lblUtmX').textContent = utm.easting.toFixed(3);
+  document.getElementById('lblUtmY').textContent = utm.northing.toFixed(3);
+  document.getElementById('lblLat').textContent = e.latlng.lat.toFixed(5);
+  document.getElementById('lblLon').textContent = e.latlng.lng.toFixed(5);
+});
+
+map.on('click', function(e) {
+  closeGeoMenu();
+  // Delegar a Regla o Selector de Centro Buffer si están activos
+  if (window.GeoEarthUI && window.GeoEarthUI.handleMapClick(e)) {
+    return;
+  }
+  // Si está activo el modo dibujo de polígono (y aún no está cerrado), agregar vértice
+  if (polyDrawMode && !polyIsClosed) {
+    agregarVerticePoligono(e.latlng.lat, e.latlng.lng);
+    return;
+  }
+
+  const utm = latLngToUtm(e.latlng.lat, e.latlng.lng, 18);
+  
+  // Actualizar formulario lateral (3 decimales)
+  document.getElementById('utmEast').value = utm.easting.toFixed(3);
+  document.getElementById('utmNorth').value = utm.northing.toFixed(3);
+  if (!document.getElementById('utmName').value) {
+    document.getElementById('utmName').value = `Punto_${utm.easting.toFixed(0)}`;
+  }
+
+  const pinOptsHtml = getPinSelectOptionsHtml(selectedPinType);
+
+  const popupContent = `
+    <div class="geo-popup-box">
+      <div class="geo-popup-title">📍 Coordenadas Seleccionadas</div>
+      <div class="geo-popup-row"><span>Zona:</span> <strong>18 Sur (WGS84)</strong></div>
+      <div class="geo-popup-row"><span>Este (X):</span> <strong>${utm.easting.toFixed(3)}</strong></div>
+      <div class="geo-popup-row"><span>Norte (Y):</span> <strong>${utm.northing.toFixed(3)}</strong></div>
+      <div class="geo-popup-row"><span>Lat / Lon:</span> <strong>${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}</strong></div>
+      <div style="margin-top:6px">
+        <label style="font-size:10.5px;font-weight:700;color:#475569">Pin Google Earth:</label>
+        <select id="popupQuickPinType" class="popup-pin-select" onchange="seleccionarTipoPin(this.value)">${pinOptsHtml}</select>
+      </div>
+      <div class="geo-popup-actions">
+        <button class="geo-popup-btn" onclick="guardarPuntoDirecto(${utm.easting}, ${utm.northing}, ${e.latlng.lat}, ${e.latlng.lng})">➕ Guardar</button>
+        <button class="geo-popup-btn" onclick="if(window.GeoEarthUI){window.GeoEarthUI.openBufferDialog(${e.latlng.lat}, ${e.latlng.lng});}">⭕ Buffer</button>
+        <a class="geo-popup-btn" href="https://www.google.com/maps?q=${e.latlng.lat},${e.latlng.lng}" target="_blank">🗺️ Maps</a>
+      </div>
+    </div>
+  `;
+
+  L.popup()
+    .setLatLng(e.latlng)
+    .setContent(popupContent)
+    .openOn(map);
+});
+
+// ==============================================================
+// 4. SELECTOR DE PINES OFICIALES DE GOOGLE EARTH PRO + UTM
+// ==============================================================
+const PIN_TYPES = (window.GeoEarthPro && window.GeoEarthPro.ALL_GE_PINS) ? window.GeoEarthPro.ALL_GE_PINS : [];
+window.selectedPinType = localStorage.getItem('jush_selected_pin_type') || 'ge_push_ylw';
+let selectedPinType = window.selectedPinType;
+
+function getPinMeta(pinTypeId) {
+  return window.GeoEarthPro.getGePinMeta(pinTypeId);
+}
+
+function getPinSvg(meta, size = 30) {
+  return window.GeoEarthPro.renderGePinSvg(meta, size);
+}
+
+function getPinSelectOptionsHtml(activeId) {
+  const active = getPinMeta(activeId).id;
+  const groups = [
+    { label: 'Chinchetas (Pushpins)', items: window.GeoEarthPro.GE_PUSHPINS },
+    { label: 'Gotas con Símbolos', items: window.GeoEarthPro.GE_SYMBOL_PADDLES },
+    { label: 'Gotas 1-10 / A-Z', items: window.GeoEarthPro.GE_NUMBER_PADDLES }
+  ];
+  return groups.map(g =>
+    `<optgroup label="${g.label}">` +
+    g.items.map(t => `<option value="${t.id}" ${t.id === active ? 'selected' : ''}>${t.label}</option>`).join('') +
+    `</optgroup>`
+  ).join('');
+}
+
+function seleccionarTipoPin(pinTypeId) {
+  selectedPinType = getPinMeta(pinTypeId).id;
+  window.selectedPinType = selectedPinType;
+  localStorage.setItem('jush_selected_pin_type', selectedPinType);
+  renderPinPicker();
+}
+
+function renderPinPicker() {
+  if (window.GeoEarthUI && window.GeoEarthUI.renderGoogleEarthPinPicker) {
+    window.GeoEarthUI.renderGoogleEarthPinPicker();
+  }
+}
+
+function cambiarTipoPinPunto(idx, newPinType) {
+  if (!savedPoints[idx]) return;
+  savedPoints[idx].pinType = getPinMeta(newPinType).id;
+  localStorage.setItem('jush_saved_points', JSON.stringify(savedPoints));
+  renderizarPuntosEnMapa();
+  renderizarListaPuntos();
+}
+
+let currentPinMarker = null;
+let savedPoints = JSON.parse(localStorage.getItem('jush_saved_points') || '[]');
+let savedPolygonClosed = false;
+let savedPolygonLayer = null;
+
+function createSavedPinDivIcon(pinTypeId) {
+  const meta = getPinMeta(pinTypeId);
+  const isPush = meta.group === 'pushpin';
+  return L.divIcon({
+    className: 'saved-pin-icon',
+    html: `<span class="pin-svg-wrap">${getPinSvg(meta, 34)}</span>`,
+    iconSize: [34, 34],
+    iconAnchor: isPush ? [9, 32] : [17, 33],
+    popupAnchor: [0, -30]
+  });
+}
+
+function ubicarPuntoUTM() {
+  const east = parseFloat(document.getElementById('utmEast').value);
+  const north = parseFloat(document.getElementById('utmNorth').value);
+  const zone = parseInt(document.getElementById('utmZone').value) || 18;
+  const name = (document.getElementById('utmName').value || '').trim() || `Punto_${Math.round(east)}`;
+
+  if (isNaN(east) || isNaN(north)) {
+    alert('⚠️ Por favor ingresa coordenadas válidas en Este (X) y Norte (Y).');
+    return;
+  }
+
+  const pos = utmToLatLng(east, north, zone, true);
+  if (isNaN(pos.lat) || isNaN(pos.lon)) {
+    alert('❌ Coordenadas fuera de rango válido.');
+    return;
+  }
+
+  if (currentPinMarker) map.removeLayer(currentPinMarker);
+
+  const meta = getPinMeta(selectedPinType);
+  currentPinMarker = L.marker([pos.lat, pos.lon], { icon: createSavedPinDivIcon(meta.id) }).addTo(map);
+
+  const popupHtml = `
+    <div class="geo-popup-box">
+      <div class="geo-popup-title" style="display:flex;align-items:center;gap:6px">${getPinSvg(meta, 20)} <span>${escGeoHtml(name)}</span></div>
+      <div class="geo-popup-row"><span>Pin:</span> <strong>${meta.label}</strong></div>
+      <div class="geo-popup-row"><span>Este (X):</span> <strong>${east.toFixed(3)}</strong></div>
+      <div class="geo-popup-row"><span>Norte (Y):</span> <strong>${north.toFixed(3)}</strong></div>
+      <div class="geo-popup-row"><span>Zona:</span> <strong>${zone} Sur</strong></div>
+      <div class="geo-popup-row"><span>Lat / Lon:</span> <strong>${pos.lat.toFixed(6)}, ${pos.lon.toFixed(6)}</strong></div>
+      <div class="geo-popup-actions">
+        <button class="geo-popup-btn" onclick="guardarPuntoActual()">➕ Guardar Punto</button>
+        <button class="geo-popup-btn" onclick="if(window.GeoEarthUI){window.GeoEarthUI.openBufferDialog(${pos.lat}, ${pos.lon});}">⭕ Buffer</button>
+        <a class="geo-popup-btn" href="https://www.google.com/maps?q=${pos.lat},${pos.lon}" target="_blank">🗺️ Maps</a>
+      </div>
+    </div>
+  `;
+
+  currentPinMarker.bindPopup(popupHtml).openPopup();
+  map.setView([pos.lat, pos.lon], 16);
+}
+
+function guardarPuntoActual() {
+  const east = parseFloat(document.getElementById('utmEast').value);
+  const north = parseFloat(document.getElementById('utmNorth').value);
+  const zone = parseInt(document.getElementById('utmZone').value) || 18;
+  const name = (document.getElementById('utmName').value || '').trim() || `Punto_${savedPoints.length + 1}`;
+  const folder = (document.getElementById('utmFolder')?.value || 'Puntos Guardados').trim();
+
+  if (isNaN(east) || isNaN(north)) {
+    alert('⚠️ Ingresa primero las coordenadas Este y Norte.');
+    return;
+  }
+
+  const pos = utmToLatLng(east, north, zone, true);
+  if (currentPinMarker) { map.removeLayer(currentPinMarker); currentPinMarker = null; }
+  agregarPuntoLista({
+    name,
+    east: Number(east.toFixed(3)),
+    north: Number(north.toFixed(3)),
+    zone,
+    lat: pos.lat,
+    lon: pos.lon,
+    pinType: selectedPinType,
+    folder
+  });
+  map.setView([pos.lat, pos.lon], 16);
+}
+
+function guardarPuntoDirecto(east, north, lat, lon) {
+  const quickSel = document.getElementById('popupQuickPinType');
+  const pinType = quickSel ? quickSel.value : selectedPinType;
+  const folder = (document.getElementById('utmFolder')?.value || 'Puntos Guardados').trim();
+  const name = prompt('Ingresa el nombre o etiqueta para este punto:', `Punto_${Math.round(east)}`);
+  if (!name) return;
+  agregarPuntoLista({
+    name,
+    east: Number(Number(east).toFixed(3)),
+    north: Number(Number(north).toFixed(3)),
+    zone: 18,
+    lat,
+    lon,
+    pinType,
+    folder
+  });
+  map.closePopup();
+}
+
+function agregarPuntoLista(pt) {
+  if (!pt.pinType) pt.pinType = selectedPinType;
+  if (!pt.folder) pt.folder = 'Puntos Guardados';
+  savedPoints.push(pt);
+  localStorage.setItem('jush_saved_points', JSON.stringify(savedPoints));
+  renderizarPuntosEnMapa();
+  renderizarListaPuntos();
+  switchSection('export');
+}
+
+function renderizarPuntosEnMapa() {
+  puntosGroup.clearLayers();
+  const showFixed = Boolean(window.GeoEarthUI && window.GeoEarthUI.isFixedLabelsEnabled && window.GeoEarthUI.isFixedLabelsEnabled());
+  savedPoints.forEach((pt, idx) => {
+    const meta = getPinMeta(pt.pinType);
+    const marker = L.marker([pt.lat, pt.lon], {
+      icon: createSavedPinDivIcon(meta.id)
+    }).addTo(puntosGroup);
+
+    if (showFixed) {
+      marker.bindTooltip(escGeoHtml(pt.name), { permanent: true, direction: 'right', offset: [10, -14], className: 'ge-fixed-label' });
+    }
+
+    const pinOptsHtml = getPinSelectOptionsHtml(meta.id);
+
+    marker.bindPopup(`
+      <div class="geo-popup-box">
+        <div class="geo-popup-title" style="display:flex;align-items:center;gap:6px">${getPinSvg(meta, 20)} <span>${escGeoHtml(pt.name)}</span></div>
+        <div class="geo-popup-row"><span>Carpeta:</span> <strong>${escGeoHtml(pt.folder || 'Puntos Guardados')}</strong></div>
+        <div class="geo-popup-row"><span>X (Este):</span> <strong>${Number(pt.east).toFixed(3)}</strong></div>
+        <div class="geo-popup-row"><span>Y (Norte):</span> <strong>${Number(pt.north).toFixed(3)}</strong></div>
+        <div class="geo-popup-row"><span>Zona:</span> <strong>${pt.zone}S</strong></div>
+        <div style="margin-top:6px">
+          <label style="font-size:10.5px;font-weight:700;color:#475569">Cambiar pin:</label>
+          <select class="popup-pin-select" onchange="cambiarTipoPinPunto(${idx}, this.value)">${pinOptsHtml}</select>
+        </div>
+        <div class="geo-popup-actions">
+          <button class="geo-popup-btn" onclick="if(window.GeoEarthUI){window.GeoEarthUI.openBufferDialog(${pt.lat}, ${pt.lon});}">⭕ Buffer</button>
+          <button class="geo-popup-btn" onclick="eliminarPunto(${idx})" style="color:#ef4444">🗑️ Eliminar</button>
+          <a class="geo-popup-btn" href="https://www.google.com/maps?q=${pt.lat},${pt.lon}" target="_blank">🗺️ Maps</a>
+        </div>
+      </div>
+    `);
+  });
+
+  renderizarPoligonoPuntosGuardados();
+}
+
+function renderizarPoligonoPuntosGuardados() {
+  savedPolygonGroup.clearLayers();
+  savedPolygonLayer = null;
+  const infoBox = document.getElementById('savedPolygonInfo');
+  const toggleBtn = document.getElementById('btnToggleSavedPolygon');
+
+  if (savedPoints.length < 3) {
+    savedPolygonClosed = false;
+  }
+
+  if (!savedPolygonClosed || savedPoints.length < 3) {
+    if (infoBox) {
+      infoBox.style.display = 'none';
+      infoBox.innerHTML = '';
+    }
+    if (toggleBtn) {
+      toggleBtn.innerHTML = '📐 Cerrar puntos en Polígono (m²)';
+      toggleBtn.style.background = '#ecfdf5';
+      toggleBtn.style.borderColor = '#6ee7b7';
+      toggleBtn.style.color = '#065f46';
+    }
+    actualizarChipAreaEsquina();
+    return;
+  }
+
+  const coords = savedPoints.map(pt => [pt.lat, pt.lon]);
+  const areaM2 = calculateGeodeticPolygonArea(coords);
+  const perimM = calculatePolygonPerimeter(coords, true);
+  const centroid = getPolygonCentroid(coords);
+  const centUtm = centroid ? latLngToUtm(centroid[0], centroid[1], 18) : null;
+
+  savedPolygonLayer = L.polygon(coords, {
+    color: '#059669',
+    fillColor: '#10b981',
+    fillOpacity: 0.28,
+    weight: 3
+  }).addTo(savedPolygonGroup);
+  savedPolygonLayer.bringToBack();
+
+  const popupHtml = `
+    <div class="geo-popup-box">
+      <div class="geo-popup-title">📐 Polígono de Puntos Guardados</div>
+      <div class="geo-popup-row"><span>Área:</span> <strong style="color:#059669;font-size:13px">${formatAreaM2(areaM2)}</strong></div>
+      <div class="geo-popup-row"><span>Hectáreas:</span> <strong>${formatAreaHa(areaM2)}</strong></div>
+      <div class="geo-popup-row"><span>Perímetro:</span> <strong>${formatDistanceMeters(perimM)}</strong></div>
+      <div class="geo-popup-row"><span>Vértices:</span> <strong>${savedPoints.length} puntos</strong></div>
+      ${centUtm ? `<div class="geo-popup-row"><span>Centroide UTM:</span> <strong>X:${centUtm.easting.toFixed(3)} Y:${centUtm.northing.toFixed(3)}</strong></div>` : ''}
+      <div class="geo-popup-actions">
+        <button class="geo-popup-btn" onclick="copiarResumenPoligono(${areaM2}, ${perimM}, ${savedPoints.length})">📋 Copiar área</button>
+        <button class="geo-popup-btn" onclick="toggleCerrarPuntosGuardados()" style="color:#dc2626">🔓 Abrir</button>
+      </div>
+    </div>
+  `;
+  savedPolygonLayer.bindPopup(popupHtml, { maxWidth: 320 });
+  savedPolygonLayer.bindTooltip(`📐 ${formatAreaM2(areaM2)} (${formatAreaHa(areaM2)})`, {
+    sticky: true,
+    direction: 'top',
+    offset: [0, -10],
+    opacity: 0.92
+  });
+  actualizarChipAreaEsquina();
+
+  if (infoBox) {
+    infoBox.style.display = 'block';
+    infoBox.innerHTML = `
+      <div class="saved-poly-card">
+        <div class="saved-poly-card-title">
+          <span>📐 Polígono Cerrado (${savedPoints.length} pts)</span>
+          <span style="font-size:10px;background:#d1fae5;padding:2px 6px;border-radius:10px">WGS84</span>
+        </div>
+        <div class="saved-poly-stat"><span>Área (m²):</span> <strong style="font-size:13px">${formatAreaM2(areaM2)}</strong></div>
+        <div class="saved-poly-stat"><span>Hectáreas:</span> <strong>${formatAreaHa(areaM2)}</strong></div>
+        <div class="saved-poly-stat"><span>Perímetro:</span> <strong>${formatDistanceMeters(perimM)}</strong></div>
+        <div style="display:flex;gap:6px;margin-top:8px">
+          <button class="poly-act-btn" onclick="centrarPoligonoGuardado()" style="flex:1;justify-content:center">🔍 Centrar</button>
+          <button class="poly-act-btn" onclick="copiarResumenPoligono(${areaM2}, ${perimM}, ${savedPoints.length})" style="flex:1;justify-content:center">📋 Copiar</button>
+        </div>
+      </div>
+    `;
+  }
+
+  if (toggleBtn) {
+    toggleBtn.innerHTML = '🔓 Quitar cierre de Polígono';
+    toggleBtn.style.background = '#fef2f2';
+    toggleBtn.style.borderColor = '#fecaca';
+    toggleBtn.style.color = '#dc2626';
+  }
+}
+
+function toggleCerrarPuntosGuardados() {
+  if (!savedPolygonClosed && savedPoints.length < 3) {
+    alert('⚠️ Necesitas al menos 3 puntos guardados para cerrar un polígono y calcular su área en m².');
+    return;
+  }
+  savedPolygonClosed = !savedPolygonClosed;
+  renderizarPoligonoPuntosGuardados();
+  if (savedPolygonClosed && savedPolygonLayer) {
+    map.fitBounds(savedPolygonLayer.getBounds(), { padding: [50, 50], maxZoom: 18 });
+  }
+}
+
+function centrarPoligonoGuardado() {
+  if (savedPolygonLayer) {
+    map.fitBounds(savedPolygonLayer.getBounds(), { padding: [50, 50], maxZoom: 18 });
+    savedPolygonLayer.openPopup();
+  }
+}
+
+function copiarResumenPoligono(areaM2, perimM, count) {
+  const txt = `Polígono GEO_UBI JUSHMRCB\nÁrea: ${formatAreaM2(areaM2)}\nHectáreas: ${formatAreaHa(areaM2)}\nPerímetro: ${formatDistanceMeters(perimM)}\nVértices: ${count}`;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => {
+      alert('✅ Información del polígono copiada al portapapeles:\n\n' + txt);
+    }).catch(() => {
+      prompt('Copia la información del polígono:', txt);
+    });
+  } else {
+    prompt('Copia la información del polígono:', txt);
+  }
+}
+
+// ==============================================================
+// 4.5. HERRAMIENTA INTERACTIVA DE POLÍGONO Y ÁREA EN EL MAPA
+// ==============================================================
+let polyDrawMode = false;
+let polyIsClosed = false;
+let polyVertices = []; // [{ lat, lon, east, north, zone }]
+let polyDrawnLayer = null;
+
+function actualizarChipAreaEsquina() {
+  const chip = document.getElementById('polyCornerChip');
+  const txt = document.getElementById('polyCornerChipText');
+  if (!chip || !txt) return;
+
+  // Si la barra flotante de dibujo está visible, esa ya muestra las métricas
+  if (polyDrawMode) {
+    chip.classList.remove('visible');
+    return;
+  }
+
+  if (polyIsClosed && polyVertices.length >= 3) {
+    const coords = polyVertices.map(v => [v.lat, v.lon]);
+    const areaM2 = calculateGeodeticPolygonArea(coords);
+    const perimM = calculatePolygonPerimeter(coords, true);
+    txt.innerHTML = `📐 ${formatAreaM2(areaM2)} <small>· ${formatAreaHa(areaM2)} · P: ${formatDistanceMeters(perimM)}</small>`;
+    chip.classList.add('visible');
+    return;
+  }
+
+  if (savedPolygonClosed && savedPoints.length >= 3) {
+    const coords = savedPoints.map(pt => [pt.lat, pt.lon]);
+    const areaM2 = calculateGeodeticPolygonArea(coords);
+    const perimM = calculatePolygonPerimeter(coords, true);
+    txt.innerHTML = `📐 ${formatAreaM2(areaM2)} <small>· ${formatAreaHa(areaM2)} · P: ${formatDistanceMeters(perimM)}</small>`;
+    chip.classList.add('visible');
+    return;
+  }
+
+  chip.classList.remove('visible');
+}
+
+function abrirDetallePoligonoActivo() {
+  if (polyIsClosed && polyDrawnLayer) {
+    map.fitBounds(polyDrawnLayer.getBounds(), { padding: [50, 50], maxZoom: 18 });
+    polyDrawnLayer.openPopup();
+  } else if (savedPolygonClosed && savedPolygonLayer) {
+    centrarPoligonoGuardado();
+  }
+}
+
+function toggleModoPoligono() {
+  if (polyDrawMode) {
+    cerrarHerramientaPoligono();
+    return;
+  }
+  polyDrawMode = true;
+  map.closePopup();
+  const btn = document.getElementById('btnModoPoligono');
+  if (btn) btn.classList.add('poly-active');
+  const tb = document.getElementById('polyToolbar');
+  if (tb) tb.classList.add('visible');
+  if (!polyIsClosed) {
+    map.getContainer().style.cursor = 'crosshair';
+  }
+  actualizarUiPoligonoDibujo();
+  actualizarChipAreaEsquina();
+}
+
+function cerrarHerramientaPoligono() {
+  polyDrawMode = false;
+  map.getContainer().style.cursor = '';
+  const btn = document.getElementById('btnModoPoligono');
+  if (btn) btn.classList.remove('poly-active');
+  const tb = document.getElementById('polyToolbar');
+  if (tb) tb.classList.remove('visible');
+  actualizarChipAreaEsquina();
+}
+
+function agregarVerticePoligono(lat, lon) {
+  const utm = latLngToUtm(lat, lon, 18);
+  polyVertices.push({
+    lat,
+    lon,
+    east: utm.easting,
+    north: utm.northing,
+    zone: utm.zone
+  });
+  renderizarPoligonoDibujo();
+}
+
+function toggleCerrarPoligonoDibujo() {
+  if (polyVertices.length < 3) {
+    alert('⚠️ Marca al menos 3 puntos en el mapa para cerrar el polígono.');
+    return;
+  }
+  polyIsClosed = !polyIsClosed;
+  map.getContainer().style.cursor = (polyDrawMode && !polyIsClosed) ? 'crosshair' : '';
+  renderizarPoligonoDibujo();
+
+  if (polyIsClosed) {
+    const coords = polyVertices.map(v => [v.lat, v.lon]);
+    const bounds = L.latLngBounds(coords);
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [60, 60], maxZoom: 18 });
+    }
+  }
+}
+
+function deshacerVerticePoligono() {
+  if (polyVertices.length === 0) return;
+  polyVertices.pop();
+  if (polyVertices.length < 3) {
+    polyIsClosed = false;
+    if (polyDrawMode) map.getContainer().style.cursor = 'crosshair';
+  }
+  renderizarPoligonoDibujo();
+}
+
+function limpiarPoligonoDibujo() {
+  polyVertices = [];
+  polyIsClosed = false;
+  polyDrawnLayer = null;
+  polyDrawGroup.clearLayers();
+  if (polyDrawMode) {
+    map.getContainer().style.cursor = 'crosshair';
+  }
+  actualizarUiPoligonoDibujo();
+  actualizarChipAreaEsquina();
+}
+
+function cargarPuntosGuardadosEnPoligono() {
+  if (savedPoints.length < 3) {
+    alert('⚠️ Necesitas al menos 3 puntos guardados en la pestaña "Guardar KML" para cerrar un polígono.');
+    return;
+  }
+  if (savedPolygonClosed) {
+    savedPolygonClosed = false;
+    renderizarPoligonoPuntosGuardados();
+  }
+  polyVertices = savedPoints.map(pt => ({
+    lat: pt.lat,
+    lon: pt.lon,
+    east: pt.east,
+    north: pt.north,
+    zone: pt.zone || 18
+  }));
+  polyIsClosed = true;
+  map.getContainer().style.cursor = '';
+  renderizarPoligonoDibujo();
+  const bounds = L.latLngBounds(polyVertices.map(v => [v.lat, v.lon]));
+  if (bounds.isValid()) {
+    map.fitBounds(bounds, { padding: [60, 60], maxZoom: 18 });
+  }
+}
+
+function guardarPoligonoEnLista() {
+  if (polyVertices.length < 3) return;
+  if (savedPoints.length > 0 && !confirm('Esto reemplazará los puntos actuales en "Guardar KML" por los vértices de este polígono. ¿Continuar?')) {
+    return;
+  }
+  savedPoints = polyVertices.map((v, i) => ({
+    name: `Vértice_${i + 1}`,
+    east: Number(v.east.toFixed(1)),
+    north: Number(v.north.toFixed(1)),
+    zone: v.zone || 18,
+    lat: v.lat,
+    lon: v.lon
+  }));
+  localStorage.setItem('jush_saved_points', JSON.stringify(savedPoints));
+  savedPolygonClosed = true;
+  limpiarPoligonoDibujo();
+  cerrarHerramientaPoligono();
+  renderizarPuntosEnMapa();
+  renderizarListaPuntos();
+  const d = document.getElementById('geoDrawer');
+  if (d && d.classList.contains('hidden')) toggleDrawer();
+  switchSection('export');
+}
+
+function copiarInfoPoligonoDibujo() {
+  if (polyVertices.length < 3) return;
+  const coords = polyVertices.map(v => [v.lat, v.lon]);
+  const areaM2 = calculateGeodeticPolygonArea(coords);
+  const perimM = calculatePolygonPerimeter(coords, true);
+  copiarResumenPoligono(areaM2, perimM, polyVertices.length);
+}
+
+function renderizarPoligonoDibujo() {
+  polyDrawGroup.clearLayers();
+  polyDrawnLayer = null;
+  if (polyVertices.length === 0) {
+    actualizarUiPoligonoDibujo();
+    actualizarChipAreaEsquina();
+    return;
+  }
+
+  const coords = polyVertices.map(v => [v.lat, v.lon]);
+  const areaM2 = coords.length >= 3 ? calculateGeodeticPolygonArea(coords) : 0;
+  const perimM = calculatePolygonPerimeter(coords, polyIsClosed || coords.length >= 3);
+
+  // Dibujar línea abierta o polígono cerrado
+  if (polyIsClosed && coords.length >= 3) {
+    const poly = L.polygon(coords, {
+      color: '#059669',
+      fillColor: '#10b981',
+      fillOpacity: 0.30,
+      weight: 3
+    }).addTo(polyDrawGroup);
+    polyDrawnLayer = poly;
+
+    const centroid = getPolygonCentroid(coords);
+    const centUtm = centroid ? latLngToUtm(centroid[0], centroid[1], 18) : null;
+
+    const popupHtml = `
+      <div class="geo-popup-box">
+        <div class="geo-popup-title">📐 Polígono Medido</div>
+        <div class="geo-popup-row"><span>Área (m²):</span> <strong style="color:#059669;font-size:13px">${formatAreaM2(areaM2)}</strong></div>
+        <div class="geo-popup-row"><span>Hectáreas:</span> <strong>${formatAreaHa(areaM2)}</strong></div>
+        <div class="geo-popup-row"><span>Perímetro:</span> <strong>${formatDistanceMeters(perimM)}</strong></div>
+        <div class="geo-popup-row"><span>Vértices:</span> <strong>${polyVertices.length} puntos</strong></div>
+        ${centUtm ? `<div class="geo-popup-row"><span>Centroide UTM:</span> <strong>X:${centUtm.easting.toFixed(3)} Y:${centUtm.northing.toFixed(3)}</strong></div>` : ''}
+        <div class="geo-popup-actions">
+          <button class="geo-popup-btn" onclick="copiarInfoPoligonoDibujo()">📋 Copiar</button>
+          <button class="geo-popup-btn" onclick="guardarPoligonoEnLista()">💾 Guardar KML</button>
+        </div>
+      </div>
+    `;
+    poly.bindPopup(popupHtml, { maxWidth: 320 });
+    poly.bindTooltip(`📐 ${formatAreaM2(areaM2)} (${formatAreaHa(areaM2)})`, {
+      sticky: true,
+      direction: 'top',
+      offset: [0, -10],
+      opacity: 0.92
+    });
+  } else if (coords.length >= 2) {
+    // Vista previa mientras dibuja
+    if (coords.length >= 3) {
+      L.polygon(coords, {
+        color: '#10b981',
+        fillColor: '#34d399',
+        fillOpacity: 0.16,
+        weight: 2,
+        dashArray: '6, 6'
+      }).addTo(polyDrawGroup);
+    }
+    L.polyline(coords, {
+      color: '#059669',
+      weight: 3
+    }).addTo(polyDrawGroup);
+  }
+
+  // Dibujar vértices numerados y arrastrables
+  polyVertices.forEach((v, idx) => {
+    const isFirstClosable = idx === 0 && !polyIsClosed && polyVertices.length >= 3;
+    const badgeClass = isFirstClosable ? 'poly-vertex-badge first-closable' : 'poly-vertex-badge';
+    const vIcon = L.divIcon({
+      className: 'poly-vertex-icon',
+      html: `<div class="${badgeClass}" title="${isFirstClosable ? 'Clic para cerrar el polígono' : 'Arrastra para ajustar vértice ' + (idx + 1)}">${idx + 1}</div>`,
+      iconSize: [22, 22],
+      iconAnchor: [11, 11]
+    });
+
+    const marker = L.marker([v.lat, v.lon], {
+      icon: vIcon,
+      draggable: true
+    }).addTo(polyDrawGroup);
+
+    marker.on('click', (ev) => {
+      L.DomEvent.stop(ev);
+      if (idx === 0 && !polyIsClosed && polyVertices.length >= 3) {
+        toggleCerrarPoligonoDibujo();
+      }
+    });
+
+    marker.on('dragend', (ev) => {
+      const pos = ev.target.getLatLng();
+      const utm = latLngToUtm(pos.lat, pos.lng, 18);
+      polyVertices[idx] = {
+        lat: pos.lat,
+        lon: pos.lng,
+        east: utm.easting,
+        north: utm.northing,
+        zone: utm.zone
+      };
+      renderizarPoligonoDibujo();
+    });
+  });
+
+  actualizarUiPoligonoDibujo();
+  actualizarChipAreaEsquina();
+}
+
+function actualizarUiPoligonoDibujo() {
+  const count = polyVertices.length;
+  const statusPill = document.getElementById('polyStatusPill');
+  const hintText = document.getElementById('polyHintText');
+  const metricsGrid = document.getElementById('polyMetricsGrid');
+  const areaM2El = document.getElementById('polyAreaM2');
+  const areaHaEl = document.getElementById('polyAreaHa');
+  const perimEl = document.getElementById('polyPerimeter');
+  const btnCerrar = document.getElementById('btnCerrarPoligono');
+  const btnDeshacer = document.getElementById('btnDeshacerVertice');
+  const btnLimpiar = document.getElementById('btnLimpiarPoligono');
+  const btnGuardar = document.getElementById('btnGuardarPoligonoLista');
+  const btnCopiar = document.getElementById('btnCopiarPoligono');
+
+  if (!statusPill) return;
+
+  if (polyIsClosed && count >= 3) {
+    statusPill.textContent = `Cerrado · ${count} pts`;
+    statusPill.classList.remove('drawing');
+    hintText.textContent = 'Polígono cerrado. Puedes arrastrar cualquier vértice numerado para afinar el área.';
+  } else {
+    statusPill.textContent = `Dibujando · ${count} pts`;
+    statusPill.classList.add('drawing');
+    if (count < 3) {
+      hintText.textContent = `Haz clic en el mapa para marcar vértices (faltan ${3 - count} para cerrar el polígono).`;
+    } else {
+      hintText.textContent = 'Haz clic en el punto naranja (1) o pulsa "Cerrar Polígono" para finalizar el cálculo.';
+    }
+  }
+
+  if (count >= 3) {
+    const coords = polyVertices.map(v => [v.lat, v.lon]);
+    const areaM2 = calculateGeodeticPolygonArea(coords);
+    const perimM = calculatePolygonPerimeter(coords, true);
+    metricsGrid.style.display = 'grid';
+    areaM2El.textContent = formatAreaM2(areaM2);
+    areaHaEl.textContent = formatAreaHa(areaM2);
+    perimEl.textContent = formatDistanceMeters(perimM);
+  } else {
+    metricsGrid.style.display = 'none';
+  }
+
+  if (btnCerrar) {
+    btnCerrar.disabled = count < 3;
+    btnCerrar.innerHTML = polyIsClosed ? '🔓 Seguir editando' : '✅ Cerrar Polígono';
+  }
+  if (btnDeshacer) btnDeshacer.disabled = count === 0;
+  if (btnLimpiar) btnLimpiar.disabled = count === 0;
+  if (btnGuardar) btnGuardar.style.display = (polyIsClosed && count >= 3) ? 'inline-flex' : 'none';
+  if (btnCopiar) btnCopiar.style.display = (count >= 3) ? 'inline-flex' : 'none';
+}
+
+function renderizarListaPuntos() {
+  const list = document.getElementById('pointsListContainer');
+  if (!list) return;
+
+  if (savedPoints.length === 0) {
+    list.innerHTML = `<div style="text-align:center;padding:16px;color:#94a3b8;font-size:12px">No hay puntos guardados aún.<br>Ingresa coordenadas o haz clic en el mapa.</div>`;
+    return;
+  }
+
+  list.innerHTML = savedPoints.map((pt, i) => {
+    const meta = getPinMeta(pt.pinType);
+    const pinOpts = getPinSelectOptionsHtml(meta.id);
+    return `
+      <div class="point-item" onclick="enfocarPunto(${i})">
+        <div class="point-info" style="min-width:0;flex:1">
+          <div class="point-name" style="display:flex;align-items:center;gap:6px">
+            <span class="pin-svg-wrap">${getPinSvg(meta, 22)}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escGeoHtml(pt.name)}</span>
+          </div>
+          <div class="point-coords">X:${Number(pt.east).toFixed(3)} Y:${Number(pt.north).toFixed(3)} (${pt.zone}S) · ${escGeoHtml(pt.folder || 'Puntos Guardados')}</div>
+          <select class="popup-pin-select" style="max-width:175px;margin-top:4px" onclick="event.stopPropagation()" onchange="cambiarTipoPinPunto(${i}, this.value)">${pinOpts}</select>
+        </div>
+        <button class="point-del" onclick="event.stopPropagation();eliminarPunto(${i})" title="Eliminar punto">✕</button>
+      </div>
+    `;
+  }).join('');
+}
+
+function enfocarPunto(idx) {
+  const pt = savedPoints[idx];
+  if (!pt) return;
+  map.setView([pt.lat, pt.lon], 16);
+  renderizarPuntosEnMapa();
+}
+
+function eliminarPunto(idx) {
+  savedPoints.splice(idx, 1);
+  localStorage.setItem('jush_saved_points', JSON.stringify(savedPoints));
+  renderizarPuntosEnMapa();
+  renderizarListaPuntos();
+}
+
+function limpiarTodosPuntos() {
+  if (savedPoints.length === 0) return;
+  if (!confirm('¿Deseas vaciar toda la lista de puntos guardados?')) return;
+  savedPoints = [];
+  savedPolygonClosed = false;
+  localStorage.removeItem('jush_saved_points');
+  renderizarPuntosEnMapa();
+  renderizarListaPuntos();
+}
+
+// ==============================================================
+// 5. EXPORTAR A ARCHIVO KML (.kml) PARA GOOGLE EARTH O GPS
+// ==============================================================
+function descargarKml() {
+  if (window.GeoEarthUI && window.GeoEarthUI.exportAllAsKml) {
+    window.GeoEarthUI.exportAllAsKml(false);
+    return;
+  }
+}
+
+// ==============================================================
+// 6. CARGAR Y DIBUJAR ARCHIVOS KML / KMZ (SOPORTA MULTI-KML APILABLE)
+// ==============================================================
+function handleFileSelect(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const appendChecked = document.getElementById('chkAppendKml')?.checked;
+  if (appendChecked && kmlTreeRoot && window.GeoEarthUI && window.GeoEarthUI.addExtraKmlFile) {
+    window.GeoEarthUI.addExtraKmlFile(file);
+  } else {
+    procesarArchivoKmlKmz(file);
+  }
+  event.target.value = '';
+}
+
+// Soporte Drag and Drop
+const dropzone = document.getElementById('kmlDropzone');
+dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => { dropzone.classList.remove('dragover'); });
+dropzone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
+  if (e.dataTransfer.files.length > 0) {
+    procesarArchivoKmlKmz(e.dataTransfer.files[0]);
+  }
+});
+
+async function procesarArchivoKmlKmz(file) {
+  const fileName = file.name;
+  const isKmz = fileName.toLowerCase().endsWith('.kmz');
+
+  try {
+    let kmlText = '';
+    if (isKmz) {
+      const zip = await JSZip.loadAsync(file);
+      // Buscar el archivo .kml principal dentro del zip
+      const kmlEntry = Object.keys(zip.files).find(name => name.toLowerCase().endsWith('.kml'));
+      if (!kmlEntry) throw new Error('No se encontró archivo .kml dentro del .kmz');
+      kmlText = await zip.file(kmlEntry).async('text');
+    } else {
+      kmlText = await file.text();
+    }
+
+    renderizarKmlEnMapa(kmlText, fileName);
+  } catch (err) {
+    alert('❌ Error al procesar el archivo: ' + err.message);
+  }
+}
+
+function parseCoordinatesString(coordsStr) {
+  return coordsStr.trim().split(/\s+/).map(tuple => {
+    const parts = tuple.split(',').map(Number);
+    return [parts[1], parts[0]]; // Leaflet usa [lat, lon], KML usa [lon, lat, alt]
+  }).filter(coord => !isNaN(coord[0]) && !isNaN(coord[1]));
+}
+
+function kmlColorToHexAlpha(kmlColor) {
+  if (!kmlColor || typeof kmlColor !== 'string') return null;
+  kmlColor = kmlColor.trim();
+  // Formato KML estándar: aabbggrr (Alpha, Blue, Green, Red)
+  if (kmlColor.length === 8) {
+    const a = parseInt(kmlColor.substring(0, 2), 16) / 255;
+    const b = kmlColor.substring(2, 4);
+    const g = kmlColor.substring(4, 6);
+    const r = kmlColor.substring(6, 8);
+    return {
+      hex: '#' + r + g + b,
+      opacity: isNaN(a) ? 1 : Math.max(0.15, Math.round(a * 100) / 100)
+    };
+  } else if (kmlColor.length === 6) {
+    return { hex: '#' + kmlColor, opacity: 1 };
+  }
+  return null;
+}
+
+function parseKmlStyleElement(styleEl) {
+  const res = {};
+  const lineStyle = styleEl.getElementsByTagName('LineStyle')[0];
+  if (lineStyle) {
+    const color = lineStyle.getElementsByTagName('color')[0]?.textContent?.trim();
+    const width = parseFloat(lineStyle.getElementsByTagName('width')[0]?.textContent?.trim());
+    if (color) res.lineColor = kmlColorToHexAlpha(color);
+    if (!isNaN(width)) res.lineWidth = width;
+  }
+  const polyStyle = styleEl.getElementsByTagName('PolyStyle')[0];
+  if (polyStyle) {
+    const color = polyStyle.getElementsByTagName('color')[0]?.textContent?.trim();
+    const fill = polyStyle.getElementsByTagName('fill')[0]?.textContent?.trim();
+    if (color) res.polyColor = kmlColorToHexAlpha(color);
+    if (fill === '0') res.polyFill = false;
+  }
+  const iconStyle = styleEl.getElementsByTagName('IconStyle')[0];
+  if (iconStyle) {
+    const color = iconStyle.getElementsByTagName('color')[0]?.textContent?.trim();
+    if (color) res.iconColor = kmlColorToHexAlpha(color);
+  }
+  return res;
+}
+
+const DISTINCT_LINE_COLORS = [
+  '#0284c7', // Azul cielo / principal
+  '#dc2626', // Rojo
+  '#16a34a', // Verde esmeralda
+  '#d97706', // Ámbar / naranja
+  '#9333ea', // Púrpura
+  '#ea580c', // Naranja rojizo
+  '#0d9488', // Turquesa
+  '#db2777', // Rosa fucsia
+  '#4f46e5', // Índigo
+  '#65a30d', // Verde lima
+  '#0891b2', // Cian
+  '#b45309'  // Marrón ocre
+];
+
+const DISTINCT_POINT_COLORS = [
+  '#2563eb', // Azul
+  '#e11d48', // Rojo carmesí
+  '#059669', // Verde bosque
+  '#d97706', // Ámbar
+  '#7c3aed', // Violeta
+  '#0891b2', // Cian oscuro
+  '#ea580c'  // Naranja
+];
+
+// ==============================================================
+// GESTIÓN Y PARSER JERÁRQUICO KML / KMZ ESTILO GOOGLE EARTH
+// ==============================================================
+let kmlTreeRoot = null;
+let kmlPlacemarksMap = {};
+let kmlFoldersMap = {};
+let kmlActiveLayerHighlight = null;
+let kmlHighlightTimer = null;
+let kmlNodeCounter = 0;
+
+function getDirectChildrenByTagName(parent, tagName) {
+  const result = [];
+  const target = tagName.toLowerCase();
+  const children = parent.children || parent.childNodes;
+  for (let i = 0; i < children.length; i++) {
+    const node = children[i];
+    if (node.nodeType === 1) {
+      const name = (node.localName || node.nodeName || '').replace(/^.*:/, '').toLowerCase();
+      if (name === target) result.push(node);
+    }
+  }
+  return result;
+}
+
+function getDirectChildText(parent, tagName) {
+  const children = getDirectChildrenByTagName(parent, tagName);
+  return children.length > 0 ? (children[0].textContent || '').trim() : '';
+}
+
+function categorizeCanalType(name, geomType) {
+  if (geomType === 'point') return '📍 Punto de Control / Bocatoma';
+  if (geomType === 'poly') return '🏞️ Sector / Área';
+  const n = (name || '').trim().toUpperCase();
+  if (n.startsWith('CD ') || n.startsWith('CD-') || n.includes('DERIVADOR')) return 'Canal Derivador (Principal)';
+  if (n.startsWith('L-') || n.startsWith('L -') || n.includes('LATERAL')) return 'Canal Lateral (Secundario)';
+  if (n.includes('ADUCTOR') || n.includes('ADUCCIÓN') || n.includes('ADUCCION')) return 'Canal Aductor';
+  if (n.includes('ALIVIADERO')) return 'Aliviadero';
+  if (n.includes('ENTREGA')) return 'Canal de Entrega';
+  return 'Infraestructura de Riego';
+}
+
+function calculateGeodeticLength(coords) {
+  let lenMeters = 0;
+  for (let c = 0; c < coords.length - 1; c++) {
+    lenMeters += L.latLng(coords[c][0], coords[c][1]).distanceTo(L.latLng(coords[c + 1][0], coords[c + 1][1]));
+  }
+  const lengthStr = lenMeters >= 1000 ? (lenMeters / 1000).toFixed(2) + ' km' : Math.round(lenMeters) + ' m';
+  return { meters: Math.round(lenMeters), lengthStr };
+}
+
+function pulseHighlightFeature(layer, geomType, origStyle) {
+  if (kmlActiveLayerHighlight && kmlActiveLayerHighlight !== layer) {
+    if (kmlActiveLayerHighlight._origStyle) {
+      kmlActiveLayerHighlight.setStyle(kmlActiveLayerHighlight._origStyle);
+    }
+    if (kmlActiveLayerHighlight.getElement) {
+      const el = kmlActiveLayerHighlight.getElement();
+      if (el) el.classList.remove('kml-highlight-active');
+    }
+  }
+  clearTimeout(kmlHighlightTimer);
+  kmlActiveLayerHighlight = layer;
+  layer._origStyle = origStyle;
+
+  if (geomType === 'line') {
+    layer.setStyle({ weight: Math.max(7, (origStyle.weight || 4) + 3), opacity: 1 });
+  } else if (geomType === 'point') {
+    layer.setStyle({ radius: 11, weight: 3 });
+  } else if (geomType === 'poly') {
+    layer.setStyle({ weight: 5, fillOpacity: 0.6 });
+  }
+
+  if (layer.getElement) {
+    const el = layer.getElement();
+    if (el) el.classList.add('kml-highlight-active');
+  }
+
+  kmlHighlightTimer = setTimeout(() => {
+    if (layer && layer._origStyle) {
+      layer.setStyle(layer._origStyle);
+      if (layer.getElement) {
+        const el = layer.getElement();
+        if (el) el.classList.remove('kml-highlight-active');
+      }
+    }
+    kmlActiveLayerHighlight = null;
+  }, 3500);
+}
+
+function buildRichFeaturePopupHtml(item) {
+  const geomBadge = item.geomType === 'line' ? '🌊 Canal / Línea' : item.geomType === 'point' ? '📍 Punto' : '🏞️ Polígono';
+  let html = '<div class="geo-popup-box">';
+  
+  html += '<div class="geo-popup-title" style="display:flex;align-items:center;justify-content:space-between;gap:6px">';
+  html += '  <span style="display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">';
+  html += '    <span class="geo-popup-badge" style="background:' + item.color + '">' + geomBadge + '</span>';
+  html += '    <strong style="color:#0f172a">' + (item.name || 'Elemento') + '</strong>';
+  html += '  </span>';
+  html += '</div>';
+
+  if (item.comision) {
+    html += '<div class="geo-popup-row"><span>Comisión:</span> <strong>' + item.comision + '</strong></div>';
+  }
+  if (item.canal && item.canal !== item.comision) {
+    html += '<div class="geo-popup-row"><span>Canal / Sector:</span> <strong>' + item.canal + '</strong></div>';
+  }
+  if (item.subtipo) {
+    html += '<div class="geo-popup-row"><span>Jerarquía:</span> <strong style="color:#2563eb">' + item.subtipo + '</strong></div>';
+  }
+  if (item.lengthStr) {
+    html += '<div class="geo-popup-row"><span>Longitud:</span> <strong>' + item.lengthStr + ' (' + item.meters + ' m)</strong></div>';
+  }
+  if (item.areaM2Str) {
+    html += '<div class="geo-popup-row"><span>Área (m²):</span> <strong style="color:#059669">' + item.areaM2Str + '</strong></div>';
+    html += '<div class="geo-popup-row"><span>Hectáreas:</span> <strong>' + item.areaHaStr + '</strong></div>';
+  }
+  if (item.perimeterStr) {
+    html += '<div class="geo-popup-row"><span>Perímetro:</span> <strong>' + item.perimeterStr + '</strong></div>';
+  }
+  if (item.vertices) {
+    html += '<div class="geo-popup-row"><span>Vértices de trazo:</span> <strong>' + item.vertices + ' puntos</strong></div>';
+  }
+
+  if (item.startUtm) {
+    html += '<div style="font-size:10.5px;font-weight:700;color:#334155;margin-top:6px;border-top:1px solid #e2e8f0;padding-top:4px">🚩 Inicio (Bocatoma / Origen):</div>';
+    html += '<div class="geo-popup-row"><span>Este (X):</span> <strong>' + item.startUtm.easting.toFixed(3) + '</strong></div>';
+    html += '<div class="geo-popup-row"><span>Norte (Y):</span> <strong>' + item.startUtm.northing.toFixed(3) + '</strong></div>';
+    html += '<div class="geo-popup-row"><span>Zona / Coords:</span> <strong>' + item.startUtm.zone + 'S · ' + item.startCoord[0].toFixed(5) + ', ' + item.startCoord[1].toFixed(5) + '</strong></div>';
+  }
+
+  if (item.endUtm) {
+    html += '<div style="font-size:10.5px;font-weight:700;color:#334155;margin-top:6px;border-top:1px solid #e2e8f0;padding-top:4px">🏁 Fin (Término / Entrega):</div>';
+    html += '<div class="geo-popup-row"><span>Este (X):</span> <strong>' + item.endUtm.easting.toFixed(3) + '</strong></div>';
+    html += '<div class="geo-popup-row"><span>Norte (Y):</span> <strong>' + item.endUtm.northing.toFixed(3) + '</strong></div>';
+    html += '<div class="geo-popup-row"><span>Zona / Coords:</span> <strong>' + item.endUtm.zone + 'S · ' + item.endCoord[0].toFixed(5) + ', ' + item.endCoord[1].toFixed(5) + '</strong></div>';
+  }
+
+  if (item.pointUtm) {
+    html += '<div class="geo-popup-row"><span>Este (X):</span> <strong>' + item.pointUtm.easting.toFixed(3) + '</strong></div>';
+    html += '<div class="geo-popup-row"><span>Norte (Y):</span> <strong>' + item.pointUtm.northing.toFixed(3) + '</strong></div>';
+    html += '<div class="geo-popup-row"><span>Zona UTM:</span> <strong>' + item.pointUtm.zone + ' Sur</strong></div>';
+  }
+
+  html += '<div class="geo-popup-row"><span>Color oficial KML:</span> <span style="display:inline-flex;align-items:center;gap:4px"><span style="display:inline-block;width:12px;height:12px;background:' + item.color + ';border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,0.2)"></span><code>' + item.color + '</code></span></div>';
+
+  if (item.attrs && item.attrs.length > 0) {
+    html += '<div style="font-size:10.5px;font-weight:700;color:#334155;margin-top:6px">📋 Atributos:</div>';
+    html += '<div style="max-height:140px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:6px;margin:4px 0">';
+    html += '<table class="geo-popup-attr-table" style="margin:0">';
+    item.attrs.forEach(a => {
+      html += '<tr><th>' + a.key + '</th><td>' + a.val + '</td></tr>';
+    });
+    html += '</table></div>';
+  }
+
+  if (item.descHtml) {
+    html += item.descHtml;
+  }
+
+  html += '<div class="geo-popup-actions" style="margin-top:8px">';
+  const refLat = item.startCoord ? item.startCoord[0] : (item.centerCoord ? item.centerCoord[0] : null);
+  const refLon = item.startCoord ? item.startCoord[1] : (item.centerCoord ? item.centerCoord[1] : null);
+  if (refLat !== null && refLon !== null) {
+    html += '<a class="geo-popup-btn" href="https://www.google.com/maps?q=' + refLat + ',' + refLon + '" target="_blank">🗺️ Google Maps</a>';
+  }
+  html += '<button class="geo-popup-btn" onclick="enfocarKmlPlacemark(\'' + item.id + '\')">🔍 Centrar Trazo</button>';
+  html += '</div>';
+
+  html += '</div>';
+  return html;
+}
+
+function parsePlacemarkElement(pm, parentPath, styles, styleMaps, counters) {
+  const pmName = getDirectChildText(pm, 'name') || `Elemento ${++counters.total}`;
+  const pmId = 'pm_' + (++kmlNodeCounter);
+
+  // Resolver Estilo y Color
+  let color = null;
+  let lineWidth = 3.5;
+  let lineOpacity = 0.95;
+  let polyFillOpacity = 0.35;
+
+  const inlineStyle = pm.getElementsByTagName('Style')[0];
+  let resolvedStyle = null;
+  if (inlineStyle) {
+    resolvedStyle = parseKmlStyleElement(inlineStyle);
+  } else {
+    let styleUrl = getDirectChildText(pm, 'styleUrl');
+    if (styleUrl) {
+      if (styleMaps[styleUrl]) styleUrl = styleMaps[styleUrl];
+      if (styles[styleUrl]) resolvedStyle = styles[styleUrl];
+    }
+  }
+
+  // Extraer atributos y descripción
+  const attrs = [];
+  const dataEls = pm.getElementsByTagName('Data');
+  for (let i = 0; i < dataEls.length; i++) {
+    const d = dataEls[i];
+    const k = d.getAttribute('name') || getDirectChildText(d, 'displayName');
+    const v = getDirectChildText(d, 'value');
+    if (k && v) attrs.push({ key: k, val: v });
+  }
+  const simpleDataEls = pm.getElementsByTagName('SimpleData');
+  for (let i = 0; i < simpleDataEls.length; i++) {
+    const sd = simpleDataEls[i];
+    const k = sd.getAttribute('name');
+    const v = sd.textContent?.trim();
+    if (k && v) attrs.push({ key: k, val: v });
+  }
+
+  let descHtml = '';
+  const descEl = pm.getElementsByTagName('description')[0];
+  if (descEl) {
+    const raw = descEl.textContent?.trim() || '';
+    if (raw) {
+      if (raw.includes('<table') || raw.includes('<div') || raw.includes('<p') || raw.includes('<br')) {
+        descHtml = '<div style="margin:6px 0;max-height:140px;overflow-y:auto;font-size:11px">' + raw + '</div>';
+      } else {
+        const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        lines.forEach(l => {
+          const cIdx = l.indexOf(':');
+          if (cIdx > 0 && cIdx < 35) {
+            attrs.push({ key: l.substring(0, cIdx).trim(), val: l.substring(cIdx + 1).trim() });
+          } else {
+            descHtml += '<div style="font-size:11px;color:#475569;margin-bottom:3px">' + l + '</div>';
+          }
+        });
+      }
+    }
+  }
+
+  // 1. LineString
+  const lineEl = pm.getElementsByTagName('LineString')[0];
+  if (lineEl) {
+    const coords = parseCoordinatesString(getDirectChildText(lineEl, 'coordinates'));
+    if (coords.length > 1) {
+      counters.lines++;
+      if (resolvedStyle && resolvedStyle.lineColor && resolvedStyle.lineColor.hex !== '#ffffff' && resolvedStyle.lineColor.hex !== '#000000') {
+        color = resolvedStyle.lineColor.hex;
+        lineOpacity = resolvedStyle.lineColor.opacity || 0.95;
+      } else {
+        color = DISTINCT_LINE_COLORS[counters.lines % DISTINCT_LINE_COLORS.length];
+      }
+      if (resolvedStyle && resolvedStyle.lineWidth) lineWidth = Math.max(2, Math.min(8, resolvedStyle.lineWidth));
+
+      const { meters, lengthStr } = calculateGeodeticLength(coords);
+      const startCoord = coords[0];
+      const endCoord = coords[coords.length - 1];
+      const midCoord = coords[Math.floor(coords.length / 2)];
+      const startUtm = latLngToUtm(startCoord[0], startCoord[1], 18);
+      const endUtm = latLngToUtm(endCoord[0], endCoord[1], 18);
+      const subtipo = categorizeCanalType(pmName, 'line');
+
+      const polyline = L.polyline(coords, {
+        color: color,
+        weight: lineWidth,
+        opacity: lineOpacity
+      }).addTo(kmlGroup);
+
+      const item = {
+        id: pmId,
+        name: pmName,
+        geomType: 'line',
+        subtipo: subtipo,
+        color: color,
+        meters: meters,
+        lengthStr: lengthStr,
+        vertices: coords.length,
+        coords: coords,
+        startCoord: startCoord,
+        endCoord: endCoord,
+        centerCoord: midCoord,
+        startUtm: startUtm,
+        endUtm: endUtm,
+        comision: parentPath[1] || parentPath[0] || '',
+        canal: parentPath[2] || parentPath[1] || '',
+        attrs: attrs,
+        descHtml: descHtml,
+        layer: polyline,
+        visible: true,
+        bounds: polyline.getBounds()
+      };
+
+      const popupHtml = buildRichFeaturePopupHtml(item);
+      polyline.bindPopup(popupHtml, { maxWidth: 330 });
+      polyline.bindTooltip(pmName + ' (' + lengthStr + ')', { sticky: true, opacity: 0.9 });
+      polyline.on('click', () => {
+        pulseHighlightFeature(polyline, 'line', { color, weight: lineWidth, opacity: lineOpacity });
+        highlightTreeNode(pmId);
+      });
+
+      kmlPlacemarksMap[pmId] = item;
+      return item;
+    }
+  }
+
+  // 2. Point
+  const pointEl = pm.getElementsByTagName('Point')[0];
+  if (pointEl) {
+    const coords = parseCoordinatesString(getDirectChildText(pointEl, 'coordinates'));
+    if (coords.length > 0) {
+      counters.points++;
+      const pt = coords[0];
+      const pointUtm = latLngToUtm(pt[0], pt[1], 18);
+      if (resolvedStyle && resolvedStyle.iconColor && resolvedStyle.iconColor.hex !== '#ffffff') {
+        color = resolvedStyle.iconColor.hex;
+      } else {
+        color = DISTINCT_POINT_COLORS[counters.points % DISTINCT_POINT_COLORS.length];
+      }
+      const subtipo = categorizeCanalType(pmName, 'point');
+
+      const marker = L.circleMarker(pt, {
+        radius: 7.5,
+        fillColor: color,
+        color: '#ffffff',
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 0.95
+      }).addTo(kmlGroup);
+
+      const item = {
+        id: pmId,
+        name: pmName,
+        geomType: 'point',
+        subtipo: subtipo,
+        color: color,
+        startCoord: pt,
+        centerCoord: pt,
+        pointUtm: pointUtm,
+        comision: parentPath[1] || parentPath[0] || '',
+        canal: parentPath[2] || parentPath[1] || '',
+        attrs: attrs,
+        descHtml: descHtml,
+        layer: marker,
+        visible: true,
+        bounds: L.latLngBounds([pt, pt])
+      };
+
+      const popupHtml = buildRichFeaturePopupHtml(item);
+      marker.bindPopup(popupHtml, { maxWidth: 330 });
+      marker.bindTooltip(pmName, { sticky: true, opacity: 0.9 });
+      marker.on('click', () => {
+        pulseHighlightFeature(marker, 'point', { fillColor: color, radius: 7.5, weight: 2 });
+        highlightTreeNode(pmId);
+      });
+
+      kmlPlacemarksMap[pmId] = item;
+      return item;
+    }
+  }
+
+  // 3. Polygon
+  const polyEl = pm.getElementsByTagName('Polygon')[0];
+  if (polyEl) {
+    const polyCoordsEl = polyEl.getElementsByTagName('coordinates')[0];
+    const coords = parseCoordinatesString(polyCoordsEl ? polyCoordsEl.textContent : '');
+    if (coords.length > 2) {
+      counters.polys++;
+      if (resolvedStyle && resolvedStyle.polyColor) {
+        color = resolvedStyle.polyColor.hex;
+        polyFillOpacity = resolvedStyle.polyColor.opacity || 0.35;
+      } else if (resolvedStyle && resolvedStyle.lineColor) {
+        color = resolvedStyle.lineColor.hex;
+      } else {
+        color = DISTINCT_LINE_COLORS[counters.polys % DISTINCT_LINE_COLORS.length];
+      }
+      const subtipo = categorizeCanalType(pmName, 'poly');
+      const areaM2 = calculateGeodeticPolygonArea(coords);
+      const perimM = calculatePolygonPerimeter(coords, true);
+      const areaM2Str = formatAreaM2(areaM2);
+      const areaHaStr = formatAreaHa(areaM2);
+      const perimeterStr = formatDistanceMeters(perimM);
+      const centroid = getPolygonCentroid(coords) || coords[0];
+
+      const polygon = L.polygon(coords, {
+        color: color,
+        fillColor: color,
+        fillOpacity: polyFillOpacity,
+        weight: 2.5
+      }).addTo(kmlGroup);
+
+      const item = {
+        id: pmId,
+        name: pmName,
+        geomType: 'poly',
+        subtipo: subtipo,
+        color: color,
+        areaM2: areaM2,
+        areaM2Str: areaM2Str,
+        areaHaStr: areaHaStr,
+        perimeterStr: perimeterStr,
+        lengthStr: areaM2Str,
+        vertices: coords.length,
+        coords: coords,
+        centerCoord: centroid,
+        comision: parentPath[1] || parentPath[0] || '',
+        canal: parentPath[2] || parentPath[1] || '',
+        attrs: attrs,
+        descHtml: descHtml,
+        layer: polygon,
+        visible: true,
+        bounds: polygon.getBounds()
+      };
+
+      const popupHtml = buildRichFeaturePopupHtml(item);
+      polygon.bindPopup(popupHtml, { maxWidth: 330 });
+      polygon.bindTooltip(pmName + ' (' + areaM2Str + ')', { sticky: true, opacity: 0.9 });
+      polygon.on('click', () => {
+        pulseHighlightFeature(polygon, 'poly', { color, fillColor: color, weight: 2.5, fillOpacity: polyFillOpacity });
+        highlightTreeNode(pmId);
+      });
+
+      kmlPlacemarksMap[pmId] = item;
+      return item;
+    }
+  }
+
+  return null;
+}
+
+function parseKmlHierarchy(containerEl, styles, styleMaps, parentPath, globalBounds, counters) {
+  const isKmlDoc = containerEl.localName.toLowerCase() === 'kml' || containerEl.localName.toLowerCase() === 'document';
+  const rawName = getDirectChildText(containerEl, 'name');
+  const folderName = isKmlDoc ? (rawName || 'Capas KML') : (rawName || 'Carpeta');
+
+  // Ajustar ruta acumulada
+  const currentPath = isKmlDoc ? parentPath : [...parentPath, folderName];
+  const folderId = 'folder_' + (++kmlNodeCounter);
+
+  const folderNode = {
+    id: folderId,
+    name: folderName,
+    path: currentPath,
+    subfolders: [],
+    placemarks: [],
+    bounds: L.latLngBounds(),
+    visible: true,
+    expanded: parentPath.length < 2 // Auto-expandir los primeros 2 niveles
+  };
+
+  const directPlacemarks = getDirectChildrenByTagName(containerEl, 'Placemark');
+  directPlacemarks.forEach(pm => {
+    const item = parsePlacemarkElement(pm, currentPath, styles, styleMaps, counters);
+    if (item && item.bounds) {
+      folderNode.placemarks.push(item);
+      folderNode.bounds.extend(item.bounds);
+      globalBounds.extend(item.bounds);
+    }
+  });
+
+  const directSubfolders = getDirectChildrenByTagName(containerEl, 'Folder');
+  directSubfolders.forEach(sf => {
+    const subNode = parseKmlHierarchy(sf, styles, styleMaps, currentPath, globalBounds, counters);
+    if (subNode.placemarks.length > 0 || subNode.subfolders.length > 0) {
+      folderNode.subfolders.push(subNode);
+      if (subNode.bounds && subNode.bounds.isValid()) {
+        folderNode.bounds.extend(subNode.bounds);
+      }
+    }
+  });
+
+  kmlFoldersMap[folderId] = folderNode;
+  return folderNode;
+}
+
+function countTotalFeaturesInFolder(folder) {
+  let count = folder.placemarks.length;
+  folder.subfolders.forEach(sf => {
+    count += countTotalFeaturesInFolder(sf);
+  });
+  return count;
+}
+
+function renderFolderToHtml(folder, depth = 0) {
+  const totalCount = countTotalFeaturesInFolder(folder);
+  if (totalCount === 0 && folder.subfolders.length === 0) return '';
+
+  const isCollapsed = !folder.expanded;
+  let html = `<div class="kml-node" id="node_${folder.id}" data-type="folder" data-name="${encodeURIComponent(folder.name)}">`;
+  html += `  <div class="kml-node-row" onclick="toggleKmlFolder('${folder.id}')" title="Clic para expandir/colapsar">`;
+  html += `    <span class="kml-toggle-btn" id="toggle_${folder.id}">${isCollapsed ? '▶' : '▼'}</span>`;
+  html += `    <input type="checkbox" class="kml-checkbox" id="chk_${folder.id}" checked onclick="event.stopPropagation();toggleKmlFolderVisibility('${folder.id}', this.checked)" title="Mostrar/ocultar toda la carpeta en el mapa">`;
+  html += `    <span class="kml-folder-icon">${isCollapsed ? '📁' : '📂'}</span>`;
+  html += `    <span class="kml-node-label kml-folder-label">${folder.name}</span>`;
+  html += `    <span class="kml-count-badge">${totalCount}</span>`;
+  html += `    <span class="kml-zoom-folder-btn" onclick="event.stopPropagation();enfocarKmlFolder('${folder.id}')" title="Centrar mapa en toda la carpeta">🔍</span>`;
+  html += `  </div>`;
+
+  html += `  <div class="kml-children ${isCollapsed ? 'collapsed' : ''}" id="children_${folder.id}">`;
+
+  // Renderizar subcarpetas
+  folder.subfolders.forEach(sf => {
+    html += renderFolderToHtml(sf, depth + 1);
+  });
+
+  // Renderizar canales y laterales
+  folder.placemarks.forEach(pm => {
+    const icon = pm.geomType === 'line' ? '🌊' : pm.geomType === 'point' ? '📍' : '🏞️';
+    const subText = pm.lengthStr || pm.subtipo || '';
+    html += `    <div class="kml-node" id="node_${pm.id}" data-type="placemark" data-name="${encodeURIComponent(pm.name)}">`;
+    html += `      <div class="kml-node-row" onclick="enfocarKmlPlacemark('${pm.id}')" title="Clic para enfocar y ver información en el mapa">`;
+    html += `        <span style="width:16px"></span>`;
+    html += `        <input type="checkbox" class="kml-checkbox" id="chk_${pm.id}" checked onclick="event.stopPropagation();toggleKmlPlacemarkVisibility('${pm.id}', this.checked)" title="Mostrar/ocultar en el mapa">`;
+    html += `        <span class="kml-color-pill" style="background:${pm.color}"></span>`;
+    html += `        <span style="font-size:12px">${icon}</span>`;
+    html += `        <span class="kml-node-label" id="lbl_${pm.id}">${pm.name}</span>`;
+    if (subText) {
+      html += `        <span class="kml-feature-sub">${subText}</span>`;
+    }
+    html += `      </div>`;
+    html += `    </div>`;
+  });
+
+  html += `  </div>`;
+  html += `</div>`;
+  return html;
+}
+
+function renderKmlTree(fileName, counters) {
+  const container = document.getElementById('kmlLayersList');
+  if (!container || !kmlTreeRoot) return;
+
+  let treeHtml = '';
+  // Si la raíz tiene un único folder contenedor, renderizamos sus subcarpetas directamente
+  if (kmlTreeRoot.subfolders.length === 1 && kmlTreeRoot.placemarks.length === 0) {
+    const mainFolder = kmlTreeRoot.subfolders[0];
+    treeHtml = renderFolderToHtml(mainFolder, 0);
+  } else {
+    treeHtml = renderFolderToHtml(kmlTreeRoot, 0);
+  }
+
+  container.innerHTML = `
+    <div class="kml-tree-card">
+      <div class="kml-tree-header">
+        <strong style="color:#0f172a;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${fileName}">
+          📁 ${fileName}
+        </strong>
+        <span style="font-size:11px;font-weight:700;color:#16a34a;flex-shrink:0">✅ Activo</span>
+      </div>
+
+      <div class="kml-stats-row">
+        <span class="kml-stat-pill">🌊 ${counters.lines} Canales / Laterales</span>
+        ${counters.points > 0 ? `<span class="kml-stat-pill">📍 ${counters.points} Puntos</span>` : ''}
+        ${counters.polys > 0 ? `<span class="kml-stat-pill">🏞️ ${counters.polys} Áreas</span>` : ''}
+      </div>
+
+      <input type="text" id="kmlTreeSearch" class="kml-tree-search" placeholder="🔍 Buscar canal, lateral, comisión o aliviadero..." oninput="filtrarArbolKml(this.value)">
+
+      <div class="kml-tree-toolbar">
+        <button class="kml-tree-tool-btn" onclick="expandirTodoArbolKml(true)" title="Expandir todas las carpetas">➕ Expandir</button>
+        <button class="kml-tree-tool-btn" onclick="expandirTodoArbolKml(false)" title="Colapsar todas las carpetas">➖ Colapsar</button>
+        <button class="kml-tree-tool-btn" onclick="toggleTodosFeaturesKml(true)" title="Mostrar todas las capas">☑ Ver todo</button>
+        <button class="kml-tree-tool-btn" onclick="toggleTodosFeaturesKml(false)" title="Ocultar todas las capas">☐ Ocultar</button>
+        <button class="kml-tree-tool-btn" onclick="limpiarCapaKml()" style="color:#ef4444;margin-left:auto" title="Quitar KMZ del visor">✕ Quitar</button>
+      </div>
+
+      <div class="kml-tree-scroll" id="kmlTreeContainer">
+        ${treeHtml}
+      </div>
+    </div>
+  `;
+}
+
+function toggleKmlFolder(folderId) {
+  const childrenEl = document.getElementById('children_' + folderId);
+  const toggleBtn = document.getElementById('toggle_' + folderId);
+  const folder = kmlFoldersMap[folderId];
+  if (!childrenEl || !toggleBtn) return;
+
+  const isCollapsed = childrenEl.classList.contains('collapsed');
+  if (isCollapsed) {
+    childrenEl.classList.remove('collapsed');
+    toggleBtn.textContent = '▼';
+    if (folder) folder.expanded = true;
+  } else {
+    childrenEl.classList.add('collapsed');
+    toggleBtn.textContent = '▶';
+    if (folder) folder.expanded = false;
+  }
+}
+
+function setFolderAndChildrenVisibility(folder, isChecked) {
+  folder.visible = isChecked;
+  const folderChk = document.getElementById('chk_' + folder.id);
+  if (folderChk) folderChk.checked = isChecked;
+
+  folder.placemarks.forEach(pm => {
+    pm.visible = isChecked;
+    const pmChk = document.getElementById('chk_' + pm.id);
+    if (pmChk) pmChk.checked = isChecked;
+    if (isChecked) {
+      if (!kmlGroup.hasLayer(pm.layer)) kmlGroup.addLayer(pm.layer);
+    } else {
+      if (kmlGroup.hasLayer(pm.layer)) kmlGroup.removeLayer(pm.layer);
+    }
+  });
+
+  folder.subfolders.forEach(sf => {
+    setFolderAndChildrenVisibility(sf, isChecked);
+  });
+}
+
+function toggleKmlFolderVisibility(folderId, isChecked) {
+  const folder = kmlFoldersMap[folderId];
+  if (!folder) return;
+  setFolderAndChildrenVisibility(folder, isChecked);
+}
+
+function toggleKmlPlacemarkVisibility(pmId, isChecked) {
+  const pm = kmlPlacemarksMap[pmId];
+  if (!pm) return;
+  pm.visible = isChecked;
+  if (isChecked) {
+    if (!kmlGroup.hasLayer(pm.layer)) kmlGroup.addLayer(pm.layer);
+  } else {
+    if (kmlGroup.hasLayer(pm.layer)) kmlGroup.removeLayer(pm.layer);
+  }
+}
+
+function enfocarKmlPlacemark(pmId) {
+  const pm = kmlPlacemarksMap[pmId];
+  if (!pm || !pm.layer) return;
+
+  // Asegurar que esté visible en el mapa
+  if (!pm.visible) {
+    pm.visible = true;
+    const chk = document.getElementById('chk_' + pmId);
+    if (chk) chk.checked = true;
+    if (!kmlGroup.hasLayer(pm.layer)) kmlGroup.addLayer(pm.layer);
+  }
+
+  // Centrar mapa
+  if (pm.layer.getBounds) {
+    map.fitBounds(pm.layer.getBounds(), { padding: [50, 50], maxZoom: 17 });
+  } else if (pm.layer.getLatLng) {
+    map.setView(pm.layer.getLatLng(), 17);
+  }
+
+  // Animación de resaltado
+  pulseHighlightFeature(pm.layer, pm.geomType, {
+    color: pm.color,
+    weight: pm.geomType === 'line' ? 3.5 : 2,
+    opacity: 0.95
+  });
+
+  highlightTreeNode(pmId);
+
+  setTimeout(() => {
+    pm.layer.openPopup();
+  }, 250);
+}
+
+function enfocarKmlFolder(folderId) {
+  const folder = kmlFoldersMap[folderId];
+  if (!folder || !folder.bounds || !folder.bounds.isValid()) return;
+  map.fitBounds(folder.bounds, { padding: [40, 40], maxZoom: 17 });
+}
+
+function highlightTreeNode(pmId) {
+  const prevActive = document.querySelector('.kml-node-row.active');
+  if (prevActive) prevActive.classList.remove('active');
+
+  const nodeEl = document.getElementById('node_' + pmId);
+  if (nodeEl) {
+    const row = nodeEl.querySelector('.kml-node-row');
+    if (row) {
+      row.classList.add('active');
+      row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+}
+
+function expandirTodoArbolKml(expand) {
+  Object.keys(kmlFoldersMap).forEach(fid => {
+    const childrenEl = document.getElementById('children_' + fid);
+    const toggleBtn = document.getElementById('toggle_' + fid);
+    const folder = kmlFoldersMap[fid];
+    if (folder) folder.expanded = expand;
+    if (childrenEl && toggleBtn) {
+      if (expand) {
+        childrenEl.classList.remove('collapsed');
+        toggleBtn.textContent = '▼';
+      } else {
+        childrenEl.classList.add('collapsed');
+        toggleBtn.textContent = '▶';
+      }
+    }
+  });
+}
+
+function toggleTodosFeaturesKml(visible) {
+  Object.keys(kmlPlacemarksMap).forEach(pid => {
+    toggleKmlPlacemarkVisibility(pid, visible);
+    const chk = document.getElementById('chk_' + pid);
+    if (chk) chk.checked = visible;
+  });
+  Object.keys(kmlFoldersMap).forEach(fid => {
+    const folder = kmlFoldersMap[fid];
+    if (folder) folder.visible = visible;
+    const chk = document.getElementById('chk_' + fid);
+    if (chk) chk.checked = visible;
+  });
+}
+
+function filtrarArbolKml(query) {
+  const q = (query || '').trim().toLowerCase();
+  const allNodes = document.querySelectorAll('#kmlTreeContainer .kml-node');
+
+  if (!q) {
+    allNodes.forEach(el => el.style.display = '');
+    return;
+  }
+
+  // Ocultar todos primero
+  allNodes.forEach(el => el.style.display = 'none');
+
+  // Buscar placemarks que coincidan
+  Object.keys(kmlPlacemarksMap).forEach(pid => {
+    const pm = kmlPlacemarksMap[pid];
+    const match = pm.name.toLowerCase().includes(q) ||
+                  pm.comision.toLowerCase().includes(q) ||
+                  pm.canal.toLowerCase().includes(q) ||
+                  (pm.subtipo && pm.subtipo.toLowerCase().includes(q));
+
+    if (match) {
+      const nodeEl = document.getElementById('node_' + pid);
+      if (nodeEl) nodeEl.style.display = '';
+
+      // Mostrar y expandir todos los contenedores padres
+      let parent = nodeEl.parentElement;
+      while (parent && parent.id !== 'kmlTreeContainer') {
+        if (parent.classList.contains('kml-children')) {
+          parent.classList.remove('collapsed');
+          parent.style.display = '';
+          const folderId = parent.id.replace('children_', '');
+          const tBtn = document.getElementById('toggle_' + folderId);
+          if (tBtn) tBtn.textContent = '▼';
+        }
+        if (parent.classList.contains('kml-node')) {
+          parent.style.display = '';
+        }
+        parent = parent.parentElement;
+      }
+    }
+  });
+}
+
+function limpiarCapaKml() {
+  kmlGroup.clearLayers();
+  kmlTreeRoot = null;
+  kmlPlacemarksMap = {};
+  kmlFoldersMap = {};
+  kmlNodeCounter = 0;
+  document.getElementById('kmlLayersList').innerHTML = '';
+}
+
+function renderizarKmlEnMapa(kmlText, fileName) {
+  const parser = new DOMParser();
+  const xmlDoc = parser.parseFromString(kmlText, 'text/xml');
+  const placemarks = xmlDoc.getElementsByTagName('Placemark');
+
+  if (placemarks.length === 0) {
+    alert('⚠️ El archivo KML/KMZ no contiene elementos geométricos (Placemarks).');
+    return;
+  }
+
+  // 1. Parsear Styles y StyleMaps
+  const styles = {};
+  const styleMaps = {};
+
+  const styleEls = xmlDoc.getElementsByTagName('Style');
+  for (let i = 0; i < styleEls.length; i++) {
+    const s = styleEls[i];
+    const id = s.getAttribute('id');
+    if (id) styles['#' + id] = parseKmlStyleElement(s);
+  }
+
+  const styleMapEls = xmlDoc.getElementsByTagName('StyleMap');
+  for (let i = 0; i < styleMapEls.length; i++) {
+    const sm = styleMapEls[i];
+    const id = sm.getAttribute('id');
+    if (!id) continue;
+    const pairs = sm.getElementsByTagName('Pair');
+    for (let j = 0; j < pairs.length; j++) {
+      const p = pairs[j];
+      const key = getDirectChildText(p, 'key');
+      const styleUrl = getDirectChildText(p, 'styleUrl');
+      if (key === 'normal' || !styleMaps['#' + id]) {
+        styleMaps['#' + id] = styleUrl;
+      }
+    }
+  }
+
+  // 2. Limpiar capas previas
+  kmlGroup.clearLayers();
+  kmlPlacemarksMap = {};
+  kmlFoldersMap = {};
+  kmlNodeCounter = 0;
+
+  const globalBounds = L.latLngBounds();
+  const counters = { total: 0, lines: 0, points: 0, polys: 0 };
+
+  // 3. Parser recursivo conservando carpetas (Comisión -> Canal -> Laterales)
+  const kmlRootEl = xmlDoc.getElementsByTagName('kml')[0] || xmlDoc.documentElement;
+  const docEl = getDirectChildrenByTagName(kmlRootEl, 'Document')[0] || kmlRootEl;
+
+  kmlTreeRoot = parseKmlHierarchy(docEl, styles, styleMaps, [], globalBounds, counters);
+
+  // 4. Centrar mapa en la extensión global
+  if (globalBounds.isValid()) {
+    map.fitBounds(globalBounds, { padding: [40, 40], maxZoom: 17 });
+  }
+
+  // 5. Renderizar Árbol Interactivo tipo Google Earth
+  renderKmlTree(fileName, counters);
+}
+
+// ==============================================================
+// 6.5. UBICACIÓN ACTUAL CON FILTRO KALMAN ADAPTATIVO (ESTABLE QUIETO + PRECISO EN MOVIMIENTO)
+// ==============================================================
+let userLocationMarker = null;
+let userLocationAccuracyCircle = null;
+let geoWatchId = null;
+let gpsFollowCamera = false;
+let lastKnownUserPos = null;
+let usingNativeAndroidGps = false;
+
+const gpsKalman = {
+  initialized: false,
+  lat: 0,
+  lon: 0,
+  variance: -1,
+  lastTimestamp: 0,
+  bestAcc: 999
+};
+
+function filterGpsReading(rawLat, rawLon, rawAcc, rawSpeed, timestampMs) {
+  const acc = Math.max(2.0, Number.isFinite(rawAcc) && rawAcc > 0 ? rawAcc : 20.0);
+  const speed = Number.isFinite(rawSpeed) && rawSpeed >= 0 ? rawSpeed : 0;
+  const now = timestampMs || Date.now();
+
+  if (!gpsKalman.initialized) {
+    gpsKalman.initialized = true;
+    gpsKalman.lat = rawLat;
+    gpsKalman.lon = rawLon;
+    gpsKalman.variance = acc * acc;
+    gpsKalman.lastTimestamp = now;
+    gpsKalman.bestAcc = acc;
+    return { lat: rawLat, lon: rawLon, acc, speed, moving: false };
+  }
+
+  const dtSec = Math.max(0.1, Math.min(30, (now - gpsKalman.lastTimestamp) / 1000));
+  const distMeters = L.latLng(gpsKalman.lat, gpsKalman.lon).distanceTo(L.latLng(rawLat, rawLon));
+
+  if (acc > 35 && gpsKalman.bestAcc <= 15 && dtSec < 12) return null;
+  if (acc > gpsKalman.bestAcc * 2.6 && acc > 20 && dtSec < 8) return null;
+
+  const impliedSpeed = distMeters / dtSec;
+  const isMoving = speed >= 0.85 || (distMeters >= Math.max(6.5, acc * 0.7) && impliedSpeed >= 0.7);
+
+  const qSpeed = isMoving ? Math.max(2.2, speed * 1.4, Math.min(impliedSpeed, 25)) : 0.15;
+  gpsKalman.variance += dtSec * qSpeed * qSpeed;
+
+  let K = gpsKalman.variance / (gpsKalman.variance + acc * acc);
+  if (!isMoving && distMeters < Math.max(4.5, acc * 0.5)) {
+    K = Math.min(K, 0.14);
+  } else if (isMoving) {
+    K = Math.max(K, 0.62);
+  }
+
+  gpsKalman.lat += K * (rawLat - gpsKalman.lat);
+  gpsKalman.lon += K * (rawLon - gpsKalman.lon);
+  gpsKalman.variance = (1 - K) * gpsKalman.variance;
+  gpsKalman.lastTimestamp = now;
+  gpsKalman.bestAcc = Math.min(gpsKalman.bestAcc * 1.03, acc);
+
+  const filteredAcc = Math.max(2.0, Math.min(acc, Math.sqrt(gpsKalman.variance) * 1.15));
+  return { lat: gpsKalman.lat, lon: gpsKalman.lon, acc: filteredAcc, speed, moving: isMoving };
+}
+
+function formatGpsBtnLabel(acc, follow, isCoarse) {
+  if (isCoarse) {
+    return follow ? '📡 Red/PC' : '📍 Red/PC';
+  }
+  const accLabel = acc < 10 ? acc.toFixed(1) : Math.round(acc);
+  return follow ? `📡 ±${accLabel}m` : `📍 ±${accLabel}m`;
+}
+
+function actualizarMarcadorUbicacionEnVivo(rawLat, rawLon, rawAcc, rawSpeed, centerNow) {
+  const numericAcc = Number.isFinite(rawAcc) && rawAcc > 0 ? rawAcc : 20.0;
+  const isCoarseNetwork = numericAcc > 250;
+
+  // En PC (sin chip GPS) o red IP muy imprecisa (> 250 m):
+  // - Ignorar si llegó en segundo plano sin que el usuario lo pida.
+  // - Si el usuario pulsó 📍 GPS en PC, mostrar ubicación aproximada sin contaminar el filtro Kalman ni dibujar un círculo gigante de 7 km.
+  if (isCoarseNetwork) {
+    if (!centerNow && !gpsFollowCamera) return;
+    const utm = latLngToUtm(rawLat, rawLon, 18);
+    lastKnownUserPos = { lat: rawLat, lon: rawLon, acc: numericAcc, speed: 0, moving: false, utm, coarse: true };
+
+    const btn = document.getElementById('btnGeoUbicacion');
+    if (btn) {
+      const kmTxt = numericAcc >= 1000 ? `${(numericAcc / 1000).toFixed(1)} km` : `${Math.round(numericAcc)} m`;
+      btn.innerHTML = formatGpsBtnLabel(numericAcc, false, true);
+      btn.title = `Ubicación aproximada por IP/Red (±${kmTxt}). Las PC de escritorio no tienen chip GPS satelital.`;
+      btn.classList.remove('active');
+    }
+    gpsFollowCamera = false;
+
+    if (userLocationAccuracyCircle) {
+      map.removeLayer(userLocationAccuracyCircle);
+      userLocationAccuracyCircle = null;
+    }
+
+    const kmLabel = numericAcc >= 1000 ? `±${(numericAcc / 1000).toFixed(1)} km` : `±${Math.round(numericAcc)} m`;
+    const coarsePopup = `
+      <div class="geo-popup-box">
+        <div class="geo-popup-title">🌐 Ubicación aproximada (PC / Red)</div>
+        <div style="font-size:11px;color:#b45309;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;padding:6px 8px;margin-bottom:6px">
+          Tu navegador/PC no tiene chip GPS satelital y devolvió una posición por IP/Wi-Fi (<strong>${kmLabel}</strong>). Para precisión de ±3 m usa el celular o haz clic en el mapa.
+        </div>
+        <div class="geo-popup-row"><span>Este (X):</span> <strong>${utm.easting.toFixed(3)}</strong></div>
+        <div class="geo-popup-row"><span>Norte (Y):</span> <strong>${utm.northing.toFixed(3)}</strong></div>
+        <div class="geo-popup-row"><span>Lat / Lon:</span> <strong>${rawLat.toFixed(6)}, ${rawLon.toFixed(6)}</strong></div>
+      </div>
+    `;
+    if (!userLocationMarker) {
+      const userIcon = L.divIcon({
+        className: 'user-loc-container',
+        html: '<div class="user-loc-inner"></div>',
+        iconSize: [22, 22],
+        iconAnchor: [11, 11],
+        popupAnchor: [0, -13]
+      });
+      userLocationMarker = L.marker([rawLat, rawLon], { icon: userIcon }).addTo(map);
+      userLocationMarker.bindPopup(coarsePopup);
+    } else {
+      userLocationMarker.setLatLng([rawLat, rawLon]);
+      userLocationMarker.setPopupContent(coarsePopup);
+    }
+    map.setView([rawLat, rawLon], Math.min(map.getZoom(), 13), { animate: true });
+    userLocationMarker.openPopup();
+    return;
+  }
+
+  const filtered = filterGpsReading(rawLat, rawLon, numericAcc, rawSpeed, Date.now());
+  if (!filtered) return;
+
+  if (currentPinMarker) {
+    map.removeLayer(currentPinMarker);
+    currentPinMarker = null;
+  }
+
+  const lat = filtered.lat;
+  const lon = filtered.lon;
+  const acc = filtered.acc;
+  const utm = latLngToUtm(lat, lon, 18);
+  lastKnownUserPos = { lat, lon, acc, speed: filtered.speed, moving: filtered.moving, utm, coarse: false };
+
+  document.getElementById('lblUtmX').textContent = utm.easting.toFixed(3);
+  document.getElementById('lblUtmY').textContent = utm.northing.toFixed(3);
+  document.getElementById('lblLat').textContent = lat.toFixed(6);
+  document.getElementById('lblLon').textContent = lon.toFixed(6);
+
+  const btn = document.getElementById('btnGeoUbicacion');
+  if (btn) {
+    btn.innerHTML = formatGpsBtnLabel(acc, gpsFollowCamera, false);
+    btn.title = `GPS satelital estabilizado (±${acc.toFixed(1)} m)`;
+    btn.classList.toggle('active', gpsFollowCamera);
+  }
+
+  if (!userLocationAccuracyCircle) {
+    userLocationAccuracyCircle = L.circle([lat, lon], {
+      radius: acc,
+      color: '#2563eb',
+      fillColor: '#3b82f6',
+      fillOpacity: 0.14,
+      weight: 1.5
+    }).addTo(map);
+  } else {
+    userLocationAccuracyCircle.setLatLng([lat, lon]);
+    userLocationAccuracyCircle.setRadius(acc);
+  }
+
+  const speedKmh = (filtered.speed * 3.6).toFixed(1);
+  const popupContent = `
+    <div class="geo-popup-box">
+      <div class="geo-popup-title">📡 Ubicación GPS ${filtered.moving ? '(En movimiento)' : '(Estabilizada)'}</div>
+      <div class="geo-popup-row"><span>Zona UTM:</span> <strong>${utm.zone} Sur</strong></div>
+      <div class="geo-popup-row"><span>Este (X):</span> <strong>${utm.easting.toFixed(3)}</strong></div>
+      <div class="geo-popup-row"><span>Norte (Y):</span> <strong>${utm.northing.toFixed(3)}</strong></div>
+      <div class="geo-popup-row"><span>Lat / Lon:</span> <strong>${lat.toFixed(6)}, ${lon.toFixed(6)}</strong></div>
+      <div class="geo-popup-row"><span>Precisión:</span> <strong>±${acc.toFixed(1)} m · ${speedKmh} km/h</strong></div>
+      <div class="geo-popup-actions">
+        <button class="geo-popup-btn" onclick="guardarPuntoDirecto(${utm.easting.toFixed(3)}, ${utm.northing.toFixed(3)}, ${lat}, ${lon})">➕ Guardar Punto</button>
+        <a class="geo-popup-btn" href="https://www.google.com/maps?q=${lat},${lon}" target="_blank">🗺️ Maps</a>
+      </div>
+    </div>
+  `;
+
+  if (!userLocationMarker) {
+    const userIcon = L.divIcon({
+      className: 'user-loc-container',
+      html: '<div class="user-loc-inner"></div>',
+      iconSize: [22, 22],
+      iconAnchor: [11, 11],
+      popupAnchor: [0, -13]
+    });
+    userLocationMarker = L.marker([lat, lon], { icon: userIcon }).addTo(map);
+    userLocationMarker.bindPopup(popupContent);
+  } else {
+    userLocationMarker.setLatLng([lat, lon]);
+    userLocationMarker.setPopupContent(popupContent);
+  }
+
+  if (centerNow || gpsFollowCamera) {
+    map.setView([lat, lon], Math.max(map.getZoom(), 17), { animate: true });
+  }
+  if (window.GeoEarthUI && window.GeoEarthUI.onGpsFix) {
+    window.GeoEarthUI.onGpsFix(lat, lon, null, acc);
+  }
+}
+
+window.onNativeGpsUpdate = function(lat, lon, acc, speed) {
+  usingNativeAndroidGps = true;
+  if (geoWatchId !== null && navigator.geolocation) {
+    navigator.geolocation.clearWatch(geoWatchId);
+    geoWatchId = null;
+  }
+  const shouldCenter = !lastKnownUserPos && gpsFollowCamera;
+  actualizarMarcadorUbicacionEnVivo(lat, lon, acc, speed, shouldCenter);
+};
+
+function iniciarSeguimientoGpsContinuo(centerOnFirstFix = false) {
+  if (usingNativeAndroidGps) return;
+  if (!navigator.geolocation) return;
+  if (geoWatchId !== null) return;
+
+  let centeredOnce = !centerOnFirstFix;
+  geoWatchId = navigator.geolocation.watchPosition(
+    (position) => {
+      if (usingNativeAndroidGps) return;
+      const shouldCenter = !centeredOnce;
+      centeredOnce = true;
+      actualizarMarcadorUbicacionEnVivo(
+        position.coords.latitude,
+        position.coords.longitude,
+        position.coords.accuracy,
+        position.coords.speed,
+        shouldCenter
+      );
+    },
+    (err) => {
+      const btn = document.getElementById('btnGeoUbicacion');
+      if (btn && !lastKnownUserPos) btn.innerHTML = '📍 GPS';
+      console.warn('GPS continuo aviso:', err.message);
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+  );
+}
+
+map.on('dragstart', () => {
+  closeGeoMenu();
+  if (gpsFollowCamera) {
+    gpsFollowCamera = false;
+    const btn = document.getElementById('btnGeoUbicacion');
+    if (btn && lastKnownUserPos) {
+      btn.innerHTML = formatGpsBtnLabel(lastKnownUserPos.acc, false, Boolean(lastKnownUserPos.coarse));
+      btn.classList.remove('active');
+    }
+  }
+});
+
+function obtenerUbicacionActual() {
+  if (currentPinMarker) {
+    map.removeLayer(currentPinMarker);
+    currentPinMarker = null;
+  }
+
+  gpsFollowCamera = !gpsFollowCamera;
+  const btn = document.getElementById('btnGeoUbicacion');
+
+  if (!usingNativeAndroidGps && geoWatchId === null) {
+    if (btn) btn.innerHTML = '⏳ GPS...';
+    gpsFollowCamera = true;
+    iniciarSeguimientoGpsContinuo(true);
+  } else if (lastKnownUserPos) {
+    document.getElementById('utmEast').value = lastKnownUserPos.utm.easting.toFixed(3);
+    document.getElementById('utmNorth').value = lastKnownUserPos.utm.northing.toFixed(3);
+    if (!document.getElementById('utmName').value) {
+      document.getElementById('utmName').value = 'Mi Ubicación Actual';
+    }
+    if (gpsFollowCamera) {
+      map.setView([lastKnownUserPos.lat, lastKnownUserPos.lon], Math.max(map.getZoom(), 17), { animate: true });
+    }
+    if (btn) {
+      btn.innerHTML = formatGpsBtnLabel(lastKnownUserPos.acc, gpsFollowCamera, Boolean(lastKnownUserPos.coarse));
+      btn.classList.toggle('active', gpsFollowCamera && !lastKnownUserPos.coarse);
+    }
+  } else {
+    gpsFollowCamera = true;
+    if (btn) btn.innerHTML = '⏳ GPS...';
+  }
+}
+
+function toggleDrawer() {
+  const d = document.getElementById('geoDrawer');
+  const btn = document.getElementById('btnToggleDrawer');
+  const isHidden = d.classList.toggle('hidden');
+  if (btn) {
+    btn.classList.toggle('active', !isHidden);
+    btn.innerHTML = isHidden ? '<span>🛠️ Herramientas GIS</span>' : '<span>✕ Ocultar GIS</span>';
+  }
+}
+
+function switchSection(secId) {
+  document.querySelectorAll('.geo-tab-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.sec === secId);
+  });
+  document.querySelectorAll('.geo-section').forEach(s => s.classList.remove('active'));
+
+  const target = document.getElementById('sec-' + secId);
+  if (target) target.classList.add('active');
+  if (secId === 'export') {
+    renderizarListaPuntos();
+  }
+}
+
+// Inicializar lista y evitar propagación de clicks desde los paneles al mapa
+const drawerEl = document.getElementById('geoDrawer');
+if (drawerEl && L.DomEvent) {
+  L.DomEvent.disableClickPropagation(drawerEl);
+  L.DomEvent.disableScrollPropagation(drawerEl);
+}
+const polyToolbarEl = document.getElementById('polyToolbar');
+if (polyToolbarEl && L.DomEvent) {
+  L.DomEvent.disableClickPropagation(polyToolbarEl);
+  L.DomEvent.disableScrollPropagation(polyToolbarEl);
+}
+const polyCornerChipEl = document.getElementById('polyCornerChip');
+if (polyCornerChipEl && L.DomEvent) {
+  L.DomEvent.disableClickPropagation(polyCornerChipEl);
+}
+const topbarEl = document.querySelector('.geo-topbar');
+if (topbarEl && L.DomEvent) {
+  L.DomEvent.disableClickPropagation(topbarEl);
+  L.DomEvent.disableScrollPropagation(topbarEl);
+}
+
+// Atajos de teclado para modo polígono (Escape cierra, Ctrl+Z deshace último vértice)
+document.addEventListener('keydown', (e) => {
+  if (!polyDrawMode) return;
+  if (e.key === 'Escape') {
+    cerrarHerramientaPoligono();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    deshacerVerticePoligono();
+  }
+});
+
+// Fallback para light-dismiss en navegadores sin soporte nativo de <dialog closedby="any">
+if (!('closedBy' in HTMLDialogElement.prototype)) {
+  const isOutsideDialog = (e, dialog) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (e) => { pressedOutside = isOutsideDialog(e, dialog); });
+    dialog.addEventListener('pointerup', (e) => { if (pressedOutside && isOutsideDialog(e, dialog)) dialog.close(); });
+  }
+}
+
+// Caché offline en IndexedDB para el trazo privado JUSHR (solo en equipos autenticados)
+function openPrivateKmzCacheDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('geoubi_private_kmz_db', 1);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains('kmz')) db.createObjectStore('kmz', { keyPath: 'key' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function savePrivateKmzCache(label, kmlText) {
+  try {
+    const db = await openPrivateKmzCacheDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('kmz', 'readwrite');
+      tx.objectStore('kmz').put({ key: 'base_jushr', label, kmlText, updatedAt: Date.now() });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
+}
+
+async function readPrivateKmzCache() {
+  try {
+    const db = await openPrivateKmzCacheDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('kmz', 'readonly');
+      const req = tx.objectStore('kmz').get('base_jushr');
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+// Trazo JUSHR privado:
+// 1) En Android APK: usa el archivo empaquetado offline
+// 2) En Web/iOS: descarga protegido por clave desde tu Google Drive (?action=basekmz&code=...) y cachea offline en IndexedDB
+const PREINSTALLED_KMZ_NAME = 'JUSHR_TRAZO_ACTUALIZADO_ABRIL_2026_.kmz';
+async function cargarCapaPreinstalada(showTab = false) {
+  try {
+    let kmlText = '';
+    let label = PREINSTALLED_KMZ_NAME;
+
+    if (window.AndroidGeoBridge && window.AndroidGeoBridge.getPreinstalledKmlText) {
+      label = window.AndroidGeoBridge.getPreinstalledKmlName
+        ? window.AndroidGeoBridge.getPreinstalledKmlName()
+        : PREINSTALLED_KMZ_NAME;
+      kmlText = window.AndroidGeoBridge.getPreinstalledKmlText() || '';
+    } else {
+      const cfg = resolveDriveConfig();
+      if (cfg.scriptUrl && cfg.teamCode) {
+        // Primero intentar caché local offline para mostrar al instante si existe
+        const cached = await readPrivateKmzCache();
+        if (cached && cached.kmlText) {
+          kmlText = cached.kmlText;
+          label = cached.label || PREINSTALLED_KMZ_NAME;
+        }
+        // Luego actualizar desde Drive privado (?action=basekmz) si hay internet
+        try {
+          const data = await fetchAppsScriptJson(cfg.scriptUrl, { action: 'basekmz', code: cfg.teamCode });
+          if (data && data.ok && data.base64) {
+            const bin = atob(data.base64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const zip = await JSZip.loadAsync(bytes);
+            const kmlEntry = Object.keys(zip.files).find(n => n.toLowerCase().endsWith('.kml'));
+            if (kmlEntry) {
+              kmlText = await zip.file(kmlEntry).async('text');
+              label = data.fileName || PREINSTALLED_KMZ_NAME;
+              await savePrivateKmzCache(label, kmlText);
+            }
+          }
+        } catch (driveKmzErr) {
+          console.warn('Trazo base Drive aviso:', driveKmzErr);
+        }
+      }
+      // Fallback opcional solo si existe archivo local (ej. servidor local privado)
+      if (!kmlText) {
+        try {
+          const res = await fetch(encodeURIComponent(PREINSTALLED_KMZ_NAME));
+          if (res.ok) {
+            const buf = await res.arrayBuffer();
+            const zip = await JSZip.loadAsync(buf);
+            const kmlEntry = Object.keys(zip.files).find(n => n.toLowerCase().endsWith('.kml'));
+            if (kmlEntry) kmlText = await zip.file(kmlEntry).async('text');
+          }
+        } catch {}
+      }
+    }
+
+    if (kmlText) {
+      renderizarKmlEnMapa(kmlText, label);
+      if (showTab) switchSection('kml');
+    } else if (showTab) {
+      alert('🔒 Para cargar el trazo JUSHR privado desde tu Google Drive, configura tu URL y clave de equipo en "☁️ Config Drive" y sube el archivo KMZ a tu carpeta /GeoNota en Drive.');
+    }
+  } catch (err) {
+    console.warn('No se pudo cargar trazo JUSHR:', err);
+  }
+}
+
+// Mostrar accesos nativos de cámara/galería únicamente cuando corre dentro de GeoNota.apk
+if (window.AndroidGeoBridge) {
+  const camBtn = document.getElementById('btnBackCameraApk');
+  const galBtn = document.getElementById('btnOpenGalleryApk');
+  if (camBtn) camBtn.style.display = 'inline-flex';
+  if (galBtn) galBtn.style.display = 'flex';
+}
+// En GeoNota iOS PWA (embebido), desplazar ligeramente "☰ Menú" para dejar espacio al botón "📷 Cámara"
+if (window.location.search.includes('embedded=ios')) {
+  const left = document.querySelector('.geo-left-cluster');
+  if (left) left.style.marginLeft = '102px';
+}
+
+// En pantallas móviles pequeñas iniciamos con el panel GIS minimizado para ver el mapa limpio
+if (window.innerWidth <= 640) {
+  const d = document.getElementById('geoDrawer');
+  const btn = document.getElementById('btnToggleDrawer');
+  if (d && !d.classList.contains('hidden')) {
+    d.classList.add('hidden');
+    if (btn) {
+      btn.classList.remove('active');
+      btn.innerHTML = '<span>🛠️ Herramientas GIS</span>';
+    }
+  }
+}
+
+renderPinPicker();
+renderizarPuntosEnMapa();
+renderizarListaPuntos();
+// Solo auto-activar GPS en segundo plano en dispositivos móviles (con chip GPS); en PC espera a que el usuario pulse 📍 GPS
+if (window.AndroidGeoBridge || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+  setTimeout(() => iniciarSeguimientoGpsContinuo(false), 600);
+}
+(async () => {
+  await fetchServerDriveEnvConfig();
+  resolveDriveConfig();
+  cargarFotosDesdeDrive(false);
+  cargarCapaPreinstalada(false);
+})();
+</script>
+
+<!-- Controlador UI de Google Earth Pro Suite -->
+<script src="geo-earth-ui.js"></script>
+
+</body>
+</html>
