@@ -16,6 +16,10 @@
   let capturing = false;
   let currentDetailRecord = null;
   let currentDetailObjectUrl = '';
+  let galGridMode = true; // Cuadrícula de 3 columnas por defecto
+  let galSelectionMode = false;
+  const galSelectedIds = new Set();
+  let galCachedList = [];
 
   // Estado GPS + Brújula + Dirección
   const kalmanFilter = E.createGpsKalmanFilter();
@@ -410,6 +414,8 @@
 
   async function openGallery() {
     closeMenu();
+    galSelectionMode = false;
+    galSelectedIds.clear();
     await renderGalleryList();
     $('galleryDialog').showModal();
   }
@@ -418,29 +424,182 @@
     return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
+  function updateGalleryHeaderBars() {
+    $('galHeadNormal').style.display = galSelectionMode ? 'none' : 'flex';
+    $('galHeadSelect').style.display = galSelectionMode ? 'flex' : 'none';
+    $('galBatchFoot').style.display = galSelectionMode ? 'flex' : 'none';
+    $('btnGalViewToggle').textContent = galGridMode ? '☰' : '⊞';
+    $('galSelectCount').textContent = `${galSelectedIds.size} seleccionada(s)`;
+    $('btnGalSelectAll').textContent = (galCachedList.length > 0 && galSelectedIds.size === galCachedList.length) ? 'Ninguno' : 'Todos';
+  }
+
+  function toggleGalleryView() {
+    galGridMode = !galGridMode;
+    renderGalleryList();
+  }
+
+  function enterGallerySelection(initialId) {
+    if (galCachedList.length === 0) return;
+    galSelectionMode = true;
+    if (initialId) galSelectedIds.add(initialId);
+    renderGalleryList();
+  }
+
+  function exitGallerySelection() {
+    galSelectionMode = false;
+    galSelectedIds.clear();
+    renderGalleryList();
+  }
+
+  function toggleGallerySelectAll() {
+    if (galSelectedIds.size === galCachedList.length) {
+      galSelectedIds.clear();
+    } else {
+      galCachedList.forEach(p => galSelectedIds.add(p.id));
+    }
+    renderGalleryList();
+  }
+
+  function onGalleryItemClick(id) {
+    if (galSelectionMode) {
+      if (galSelectedIds.has(id)) galSelectedIds.delete(id);
+      else galSelectedIds.add(id);
+      renderGalleryList();
+    } else {
+      openDetail(id);
+    }
+  }
+
+  async function batchUploadSelected() {
+    const targets = galCachedList.filter(p => galSelectedIds.has(p.id));
+    if (targets.length === 0) return;
+    if (!prefs.scriptUrl || !prefs.teamCode) {
+      showToast('Configura tu URL de Drive y clave en Ajustes primero');
+      openSettings();
+      return;
+    }
+    showToast(`Subiendo ${targets.length} foto(s) a Drive...`);
+    let okCount = 0, errCount = 0;
+    for (const r of targets) {
+      if (r.syncStatus === 'synced') continue;
+      const ok = await uploadSingleRecord(r);
+      if (ok) okCount++; else errCount++;
+    }
+    exitGallerySelection();
+    await renderGalleryList();
+    showToast(`Drive: ${okCount} subida(s)` + (errCount ? `, ${errCount} con error` : ''));
+  }
+
+  async function batchShareSelected() {
+    const targets = galCachedList.filter(p => galSelectedIds.has(p.id) && p.jpegBlob);
+    if (targets.length === 0) return;
+    const files = targets.map(r => new File([r.jpegBlob], `GeoNota_${r.project}_${r.id}.jpg`, { type: 'image/jpeg' }));
+    if (navigator.canShare && navigator.canShare({ files })) {
+      try {
+        await navigator.share({ files, title: `GeoNota (${files.length} fotos)` });
+        return;
+      } catch {}
+    }
+    // Fallback: descargar una por una si Safari desktop no soporta share múltiple
+    files.forEach(f => {
+      const url = URL.createObjectURL(f);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = f.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    });
+    showToast(`📥 ${files.length} foto(s) descargadas`);
+  }
+
+  async function batchKmzSelected() {
+    const targets = galCachedList.filter(p => galSelectedIds.has(p.id));
+    if (targets.length === 0) return;
+    try {
+      showToast(`Generando KMZ con ${targets.length} foto(s)...`);
+      const kmzBlob = await E.buildMultiPhotoKmzBlob(targets);
+      const fileName = `GeoNota_Lote_${targets.length}_fotos.kmz`;
+      const file = new File([kmzBlob], fileName, { type: 'application/vnd.google-earth.kmz' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: fileName });
+          return;
+        } catch {}
+      }
+      const url = URL.createObjectURL(kmzBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (err) {
+      showToast('❌ ' + (err.message || String(err)), 3200);
+    }
+  }
+
+  async function batchDeleteSelected() {
+    const targets = galCachedList.filter(p => galSelectedIds.has(p.id));
+    if (targets.length === 0) return;
+    if (!confirm(`¿Quitar ${targets.length} foto(s) de la copia local? (Las fotos ya subidas a Google Drive no se borran).`)) return;
+    for (const r of targets) {
+      await E.deletePhotoRecord(r.id);
+    }
+    exitGallerySelection();
+    await updateThumbBadge();
+    await renderGalleryList();
+    showToast(`🗑 ${targets.length} foto(s) eliminadas localmente`);
+  }
+
   async function renderGalleryList() {
     const list = await E.getAllPhotoRecords();
+    galCachedList = list;
+    const validIds = new Set(list.map(p => p.id));
+    Array.from(galSelectedIds).forEach(id => { if (!validIds.has(id)) galSelectedIds.delete(id); });
+    if (list.length === 0) galSelectionMode = false;
+
     const pending = list.filter(p => p.syncStatus !== 'synced').length;
     $('galleryTitle').textContent = `Galería (${list.length})`;
     $('gallerySub').textContent = pending > 0
       ? `${pending} pendiente(s) de subir a Drive`
       : 'Todas sincronizadas con Drive';
+    updateGalleryHeaderBars();
 
     const body = $('galleryListBody');
+    body.classList.toggle('gal-selecting', galSelectionMode);
     if (list.length === 0) {
       body.innerHTML = '<div style="text-align:center;padding:34px 12px;color:#94a3b8;font-size:13px">📷 Todavía no hay fotos tomadas en este equipo.</div>';
       return;
     }
 
+    if (galGridMode) {
+      body.innerHTML = '<div class="gal-grid-3">' + list.map(p => {
+        const sel = galSelectionMode && galSelectedIds.has(p.id);
+        const dotColor = p.syncStatus === 'synced' ? '#4ADE80' : p.syncStatus === 'error' ? '#FCA5A5' : '#FDE68A';
+        const dotTxt = p.syncStatus === 'synced' ? (p.generateKmz ? '✓🌍' : '✓') : p.syncStatus === 'error' ? '⚠' : '⏳';
+        const cap = p.note || p.project;
+        return `
+          <div class="gal-tile ${sel ? 'selected' : ''}" onclick="window.GeoNotaApp.onGalleryItemClick('${p.id}')" oncontextmenu="event.preventDefault();window.GeoNotaApp.enterGallerySelection('${p.id}')">
+            <img src="${p.thumbDataUrl || ''}" alt="">
+            <div class="gal-tile-veil"></div>
+            <span class="gal-tile-dot" style="color:${dotColor}">${dotTxt}</span>
+            <span class="gal-tile-check">${sel ? '✓' : ''}</span>
+            <div class="gal-tile-cap">${escHtml(cap)}</div>
+          </div>
+        `;
+      }).join('') + '</div>';
+      return;
+    }
+
     body.innerHTML = list.map(p => {
+      const sel = galSelectionMode && galSelectedIds.has(p.id);
       const badgeCls = p.syncStatus === 'synced' ? 'synced' : p.syncStatus === 'error' ? 'error' : 'pending';
       const badgeTxt = p.syncStatus === 'synced' ? '✓ Drive' : p.syncStatus === 'error' ? '⚠ Error' : '⏳ Pendiente';
       return `
-        <div class="gal-card" onclick="window.GeoNotaApp.openDetail('${p.id}')">
+        <div class="gal-card ${sel ? 'selected' : ''}" onclick="window.GeoNotaApp.onGalleryItemClick('${p.id}')" oncontextmenu="event.preventDefault();window.GeoNotaApp.enterGallerySelection('${p.id}')">
           <img class="gal-thumb" src="${p.thumbDataUrl || ''}" alt="">
           <div class="gal-info">
             <div class="gal-top">
-              <span class="gal-proj">${escHtml(p.project)}</span>
+              <span class="gal-proj">${galSelectionMode ? (sel ? '☑ ' : '☐ ') : ''}${escHtml(p.project)}</span>
               <span class="gal-badge ${badgeCls}">${badgeTxt}</span>
             </div>
             <div class="gal-note">${escHtml(p.note || '(Sin nota)')}</div>
@@ -685,6 +844,15 @@
     syncAllPending,
     openHudFields,
     openGallery,
+    toggleGalleryView,
+    enterGallerySelection,
+    exitGallerySelection,
+    toggleGallerySelectAll,
+    onGalleryItemClick,
+    batchUploadSelected,
+    batchShareSelected,
+    batchKmzSelected,
+    batchDeleteSelected,
     openDetail,
     shareDetailPhoto,
     exportDetailKmz,

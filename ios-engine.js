@@ -518,6 +518,42 @@
     return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.google-earth.kmz' });
   }
 
+  async function buildMultiPhotoKmzBlob(records) {
+    if (typeof JSZip === 'undefined') throw new Error('JSZip no disponible.');
+    const valid = (records || []).filter(r => r && Number.isFinite(r.latitude) && Number.isFinite(r.longitude) && r.jpegBlob);
+    if (valid.length === 0) throw new Error('Ninguna de las fotos seleccionadas tiene coordenadas GPS válidas.');
+    if (valid.length === 1) return buildPhotoKmzBlob(valid[0]);
+
+    const zip = new JSZip();
+    let placemarks = '';
+    valid.forEach((rec, idx) => {
+      const n = idx + 1;
+      const imgPath = `files/foto_${n}_${rec.id}.jpg`;
+      zip.file(imgPath, rec.jpegBlob);
+      const title = rec.note || `${rec.project} #${n}`;
+      const desc = `<p><img src="${imgPath}" style="max-width:480px;border-radius:8px"/></p>` +
+        `<p><b>Proyecto:</b> ${escXml(rec.project)}<br/>` +
+        `<b>Nota:</b> ${escXml(rec.note || '-')}<br/>` +
+        `<b>UTM:</b> ${escXml(rec.utmFormatted)}<br/>` +
+        `<b>Técnico:</b> ${escXml(rec.author)} · ${escXml(rec.capturedAtDisplay)}</p>`;
+      placemarks += `
+    <Placemark>
+      <name>${escXml(title)}</name>
+      <description><![CDATA[${desc}]]></description>
+      <Point><coordinates>${rec.longitude},${rec.latitude},${Number.isFinite(rec.altitude) ? rec.altitude : 0}</coordinates></Point>
+    </Placemark>`;
+    });
+
+    const kml = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>GeoNota_Lote_${valid.length}_fotos</name>${placemarks}
+  </Document>
+</kml>`;
+    zip.file('doc.kml', kml);
+    return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.google-earth.kmz' });
+  }
+
   // --------------------------------------------------------------------------
   // 7. SUBIDA DIRECTA A GOOGLE DRIVE VÍA APPS SCRIPT (SIN PREFLIGHT CORS)
   // --------------------------------------------------------------------------
@@ -633,6 +669,7 @@
     deletePhotoRecord,
     stampPhotoBlob,
     buildPhotoKmzBlob,
+    buildMultiPhotoKmzBlob,
     testDriveConnection,
     uploadRecordToDrive,
     reverseGeocodeEs
